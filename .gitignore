@@ -1,0 +1,13 @@
+# Raw API responses (SEC, GLEIF, Wikidata) are cached here and never committed.
+cache/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+build/
+# A user's own CRM territory list stays local.
+data/local/
+*.local.csv
+.DS_Store

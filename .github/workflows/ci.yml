@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    env:
+      # No secrets and no network access to SEC, GLEIF, or Wikidata: everything runs on
+      # committed data, and any uncached request fails.
+      ASOFKIT_OFFLINE: "1"
+      TERRITORY_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.5.28"
+      - name: Install Python 3.12 and locked dependencies
+        run: |
+          uv python install 3.12
+          uv sync --locked
+      - name: Lint
+        run: make lint
+      - name: Format check
+        run: make format-check
+      - name: Tests (vendored asofkit, pipeline determinism, README/RESULTS drift, text hygiene)
+        run: make test
