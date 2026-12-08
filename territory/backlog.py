@@ -1,0 +1,111 @@
+"""Collect next: missing and stale slots across the territory, ranked for the data team.
+
+Ranking: account priority (user-supplied; higher first), then slot weight (identity before
+financials before hierarchy before events), then row id. Rows that resolve to the same
+entity share one backlog line per slot, carrying the highest priority among them.
+
+`top_gaps` groups the backlog by (slot, reason) and ranks the groups by total priority, which
+is what the page shows as the top five things to collect next.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pandas as pd
+
+SLOT_WEIGHT = {
+    "identity": 5,
+    "annual_financials": 4,
+    "hierarchy": 3,
+    "leadership_12m": 2,
+    "event_90d": 1,
+}
+ACTION = {
+    "no confident match": "Resolve the account: confirm the legal name, website, or LEI",
+    "no public financial source (not an SEC filer)": (
+        "Source financials outside SEC filings (licensed data, annual accounts registry, "
+        "or ask the customer)"
+    ),
+    "SEC filer outside the fetched pool": "Fetch SEC submissions and companyfacts for this CIK",
+    "no 8-K stream (not an SEC 8-K filer in the pool)": (
+        "Add a news or press-release feed for leadership and event signals"
+    ),
+    "no LEI, so no GLEIF hierarchy": "Find the LEI, or map the parent from filings",
+    "GLEIF reports a parent; relationship not fetched": "Fetch the GLEIF parent relationship",
+    "LEI record carries no Level 2 data": "Map the parent from filings or a registry",
+    "stale": "Refresh this slot from its source",
+}
+
+
+def backlog(accounts: pd.DataFrame, slots: pd.DataFrame) -> pd.DataFrame:
+    """accounts: row_id, account_name, account_priority, linked_entity_id, badge.
+    slots: entity_id, slot, status, detail, fresh."""
+    rows = []
+    by_entity = {k: g for k, g in slots.groupby("entity_id")}
+    keyed = accounts.assign(
+        account_key=accounts["linked_entity_id"].where(
+            accounts["linked_entity_id"].notna(), "row:" + accounts["row_id"]
+        )
+    )
+    for key, grp in keyed.groupby("account_key", sort=True):
+        prio = int(grp["account_priority"].max())
+        rids = ",".join(sorted(grp["row_id"]))
+        names = "; ".join(sorted(set(grp["account_name"])))
+        if key.startswith("row:"):
+            rows.append(_gap(rids, names, None, prio, "identity", "missing", "no confident match"))
+            continue
+        for s in by_entity.get(key, pd.DataFrame()).to_dict("records"):
+            if s["status"] == "missing":
+                rows.append(_gap(rids, names, key, prio, s["slot"], "missing", s["detail"]))
+            elif s.get("fresh") is False:
+                rows.append(
+                    _gap(
+                        rids, names, key, prio, s["slot"], "stale", f"stale: {s['freshness_rule']}"
+                    )
+                )
+    out = pd.DataFrame(rows)
+    if out.empty:
+        return out
+    out["slot_weight"] = out["slot"].map(SLOT_WEIGHT)
+    out = out.sort_values(
+        ["account_priority", "slot_weight", "row_ids"],
+        ascending=[False, False, True],
+        kind="stable",
+    ).reset_index(drop=True)
+    out.insert(0, "rank", range(1, len(out) + 1))
+    return out
+
+
+def _gap(rids, names, entity_id, prio, slot, kind, reason) -> dict:
+    action = ACTION.get(reason, ACTION["stale"] if kind == "stale" else "Investigate")
+    return {
+        "row_ids": rids,
+        "account_names": names,
+        "entity_id": entity_id or "",
+        "account_priority": prio,
+        "slot": slot,
+        "gap": kind,
+        "reason": reason,
+        "suggested_action": action,
+        "is_synthetic": True,
+    }
+
+
+def top_gaps(bl: pd.DataFrame, k: int = 5) -> pd.DataFrame:
+    if bl.empty:
+        return bl
+    g = (
+        bl.groupby(["slot", "gap", "reason", "suggested_action"], as_index=False)
+        .agg(accounts=("row_ids", "count"), priority_total=("account_priority", "sum"))
+        .sort_values(
+            ["priority_total", "accounts", "slot"], ascending=[False, False, True], kind="stable"
+        )
+        .head(k)
+        .reset_index(drop=True)
+    )
+    return g
+
+
+def missing_list(s: str) -> list[str]:
+    return json.loads(s) if isinstance(s, str) and s else []
