@@ -1,0 +1,210 @@
+{
+  "excluded_counts": {
+    "cik": 14,
+    "lei": 11,
+    "qid": 14
+  },
+  "files": {
+    "gleif_entities.parquet": {
+      "rows": 6165,
+      "sha256": "7958deb767beed3c26a42d0300018814514b28fad2986a2e75c2bedb00f61306"
+    },
+    "gleif_relationships.parquet": {
+      "rows": 2429,
+      "sha256": "4d531effacaf604eebfb913be011dbb4fbaa80b3d74b78e76e80675e714577c2"
+    },
+    "sec_companies.parquet": {
+      "rows": 399,
+      "sha256": "fc5766af95afd1c16fb783fa475c39e280f129ec862d6fd0d960005bc43e613c"
+    },
+    "sec_events.parquet": {
+      "rows": 8253,
+      "sha256": "bb6a61846ba3fee925ef0f7540c76545f0111a34b2b74bba283e503e1bdfa212"
+    },
+    "sec_facts.parquet": {
+      "rows": 4876,
+      "sha256": "0a7f57b0089609c9dd9b402f2b8ef296c7a7e3aa4eebf9e4eff1e381b40cf389"
+    },
+    "sec_filings.parquet": {
+      "rows": 13421,
+      "sha256": "f23fec4a0bf528792eec9fd511f8659790fc28b6c8cc58223bde6f0a674ef406"
+    },
+    "sec_tickers.parquet": {
+      "rows": 10335,
+      "sha256": "4bce6c355aa836d6e20561aec6318bb6fe1c25393c94221be3963985c439afc9"
+    },
+    "wikidata_items.parquet": {
+      "rows": 3933,
+      "sha256": "11cb9239cf2470cd084956baf61a066b8fda3d2fd344f60fb40322da9c6b5d22"
+    }
+  },
+  "gleif": {
+    "countries": [
+      "US",
+      "GB",
+      "DE",
+      "FR"
+    ],
+    "entities_written": 6165,
+    "nonus_anchor_leis": [
+      "0NURKC5Q3CJYZPPK5046",
+      "2138003A5Q1M7ANOUD76",
+      "2138004AXCMSNLBSNB42",
+      "213800DTPE4O5OI17349",
+      "213800E4P2X6XP3EDH05",
+      "213800FYYB6LTJGKA745",
+      "213800JHYNDNB1NS2W10",
+      "213800O24R9L3ZG21H70",
+      "213800Q3VZFYJCY31Y59",
+      "213800QHYTM5QRFSEM66",
+      "213800VDC1BKJEZ8PV53",
+      "213800Z9P4TO84TQ3E73",
+      "254900RIBCDJSUFG1A11",
+      "3912005AWHKLQ1CPLV11",
+      "391200YVRGI53NXMSV66",
+      "5299001OU9CSE29O6S05",
+      "52990044XANZAYT21E54",
+      "5299006UH636V4UOZS07",
+      "529900HVDYCUWVD0OE76",
+      "529900MUF4C20K50JS49",
+      "529900PLX4ADJFWIY024",
+      "529900PM64WH8AF1E917",
+      "529900S8QNB101D40S72",
+      "54930013HYANWRQLRU09",
+      "5493004ZGKI9H4O7IU29",
+      "5493006IFM30PWSM2474",
+      "5493006IH2N2WMIBB742",
+      "549300KVXDURRKVW7R37",
+      "549300L3KWKK8X35QR12",
+      "549300Q9IJOM3G3T2T75",
+      "549300T0K3CI2C25SC77",
+      "7LTWFZYICNSX8D621K86",
+      "969500E7V019H9NP7427",
+      "969500F0VMZLK2IULV85",
+      "969500FZ9BTRZS3JNB97",
+      "969500MCOONR8990S771",
+      "969500NGP4RH8OTIJ755",
+      "969500PVBQFWQKVDMD80",
+      "969500TJ5KRTCJQWXH05",
+      "969500UDH342QLTE1M42",
+      "969500VX2NV2AQQ65G45",
+      "9845008396BA67DA9B37",
+      "CT4UIJ3TUKGYYHMENQ17",
+      "NFONVGN05Z0FMN5PEC35",
+      "NNROIXVWJ7CPSR27SV97"
+    ],
+    "relationships_written": 2429,
+    "us_anchor_leis": [
+      "2138007ZFQYRUSLU3J98",
+      "213800ZCMYDPET5F2D06",
+      "25490035B2ZPL6RM1974",
+      "4KF48RN45X1OO8UBLY20",
+      "5299001UYF7L66NG5049",
+      "52990044IHUOUMETT163",
+      "5299005W5W1R5POQJL03",
+      "5299006K52ZIIGQJ6R84",
+      "529900D2R54KZPA4XR56",
+      "529900HQAUTC3VI47G64",
+      "529900SKUQ2HEJ9VR908",
+      "529900SL7HYNVD6HG708",
+      "529900TACNVLY9DCR586",
+      "529900TB7O85LSZ1XU31",
+      "54930003T4SXCIWVXY35",
+      "5493001I9203PRB5KR45",
+      "5493002ES6YDYGYRKG86",
+      "5493002U1CA1XJOVID83",
+      "5493003261L42OH8RK59",
+      "5493004EDDTHN0JKFZ29",
+      "5493005NV20IG4VEKZ40",
+      "5493007NQ48764MYK786",
+      "54930086CD8K2UIL0516",
+      "5493008OJYGLHD7MXA18",
+      "5493009HV8O6R1WGZ132",
+      "549300BQWM4WENQ3YW73",
+      "549300CSL7801RHBKQ98",
+      "549300D5I93QWCJTCK36",
+      "549300GLF98S992BC502",
+      "549300JETJBH94EIPC66",
+      "549300JMKTJNB8GWHU88",
+      "549300LRBBPZDQ2II567",
+      "549300OITC7AXM1AND14",
+      "549300QOT5V1NZ8WZY48",
+      "549300U1SB749EDAGH21",
+      "549300UICVGLP6Y8JS60",
+      "549300UU8WEFIA03J487",
+      "549300WGC2HZ5J67V817",
+      "549300X0H376Z93LK149",
+      "549300ZC1GPV35XYDK53",
+      "549300ZTF7OT1FW66Q96",
+      "72ZZ1XRHOOU9P9X16K08",
+      "8368006Y2DHY77ADSY31",
+      "969500MCOONR8990S771",
+      "9884005ACF8449EANY26",
+      "B8PTJH2P0AXSWSMP2136",
+      "DKOVQUCDW4ZLYCUD4T55",
+      "FWZ0S7MV0RY2YFK8HG09",
+      "MLU0ZO3ML4LN2LL2TL39",
+      "NY9Q8VBNB6D1L6YV0J84",
+      "ORQTRC074CWLT3DKHT41",
+      "OYLND20HCVC12JS4WU59",
+      "PKSTQ48QDN0XSVS7YK88",
+      "Q0M0CZB4YN6JZ65WXI09",
+      "SQ95QG8SR5Q56LSNF682",
+      "U246OE781574J2BUD366",
+      "UE2136O97NLB5BYP9H04",
+      "WRJR7GS4GTRECRRTVX92",
+      "ZD2NBKV6GCC3UMGBM518",
+      "ZXZE9GCS2BB547GJW219"
+    ]
+  },
+  "sec": {
+    "companies_written": 399,
+    "latest_retrieved_at": "2026-12-08 23:09:51.277188+00:00",
+    "pool_missing_submissions": [
+      "38238928827473179909026"
+    ],
+    "pool_requested": 400,
+    "ticker_file_outcome": "ok",
+    "ticker_file_url": "https://www.sec.gov/files/company_tickers.json"
+  },
+  "seed": 20261208,
+  "wikidata": {
+    "cik_item_rows": 3786,
+    "cik_items_retrieved_at": "2026-12-08 23:01:23.434263+00:00",
+    "listed_nonus_retrieved_at": "2026-12-08 23:01:37.096233+00:00",
+    "properties_checked": {
+      "P127": {
+        "datatype": "wikibase-item",
+        "label": "owned by"
+      },
+      "P1278": {
+        "datatype": "external-id",
+        "label": "Legal Entity Identifier"
+      },
+      "P17": {
+        "datatype": "wikibase-item",
+        "label": "country"
+      },
+      "P249": {
+        "datatype": "string",
+        "label": "ticker symbol"
+      },
+      "P414": {
+        "datatype": "wikibase-item",
+        "label": "stock exchange"
+      },
+      "P5531": {
+        "datatype": "external-id",
+        "label": "Central Index Key"
+      },
+      "P749": {
+        "datatype": "wikibase-item",
+        "label": "parent organization or unit"
+      },
+      "P856": {
+        "datatype": "url",
+        "label": "official website"
+      }
+    }
+  }
+}
