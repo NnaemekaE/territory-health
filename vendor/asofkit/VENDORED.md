@@ -2,7 +2,7 @@
 
 - Source repository: `backcast`
 - Tag: `asofkit-v0.1.0`
-- Tag commit SHA: `5f2caabe0734768d6c92637fe2fd6e74a21c20d2`
+- Tag commit SHA: `ca9af030d4763afa618c1db8c850ea2cb0f08f73`
 - Extracted with: `git -C backcast archive asofkit-v0.1.0 packages/asofkit | tar -x`
 - The code is unmodified. This file is the only addition.
 

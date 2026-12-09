@@ -13,7 +13,7 @@ VENDOR = REPO / "vendor" / "asofkit"
 def test_vendored_files_match_recorded_hashes() -> None:
     doc = (VENDOR / "VENDORED.md").read_text("utf-8")
     assert "asofkit-v0.1.0" in doc
-    assert "5f2caabe0734768d6c92637fe2fd6e74a21c20d2" in doc
+    assert "ca9af030d4763afa618c1db8c850ea2cb0f08f73" in doc
     recorded = dict(
         (path, digest) for digest, path in re.findall(r"^([0-9a-f]{64})  \./(\S+)$", doc, re.M)
     )
