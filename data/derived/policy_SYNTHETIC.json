@@ -1,0 +1,88 @@
+{
+  "as_of": "2026-12-08 00:00:00+00:00",
+  "break_even_comparison": {
+    "cost": 10.0,
+    "false_merges": 0,
+    "missed_matches": 10,
+    "threshold": 0.8333333333333334
+  },
+  "cost_false_merge": 5.0,
+  "cost_missed_match": 1.0,
+  "is_synthetic": true,
+  "key_paths": {
+    "hard:domain": {
+      "correct": 18,
+      "n": 18,
+      "probability": 0.95
+    },
+    "hard:lei": {
+      "correct": 5,
+      "n": 5,
+      "probability": 0.8571428571428571
+    },
+    "hard:ticker": {
+      "correct": 5,
+      "n": 5,
+      "probability": 0.8571428571428571
+    }
+  },
+  "out_of_fold_folds": 5,
+  "policy": {
+    "high_cutoff": 0.95,
+    "medium_cutoff": 0.8,
+    "merge_threshold": 0.24606070530741972,
+    "target_high": 0.95,
+    "target_medium": 0.8
+  },
+  "seed": 20261208,
+  "threshold": {
+    "cost": 1.0,
+    "false_merges": 0,
+    "missed_matches": 1,
+    "ratio": 5.0,
+    "theoretical": 0.8333333333333334,
+    "threshold": 0.24606070530741972
+  },
+  "threshold_sensitivity": [
+    {
+      "cost": 1.0,
+      "false_merges": 0,
+      "missed_matches": 1,
+      "ratio": 1.0,
+      "theoretical": 0.5,
+      "threshold": 0.24606070530741972
+    },
+    {
+      "cost": 1.0,
+      "false_merges": 0,
+      "missed_matches": 1,
+      "ratio": 2.0,
+      "theoretical": 0.6666666666666666,
+      "threshold": 0.24606070530741972
+    },
+    {
+      "cost": 1.0,
+      "false_merges": 0,
+      "missed_matches": 1,
+      "ratio": 5.0,
+      "theoretical": 0.8333333333333334,
+      "threshold": 0.24606070530741972
+    },
+    {
+      "cost": 1.0,
+      "false_merges": 0,
+      "missed_matches": 1,
+      "ratio": 10.0,
+      "theoretical": 0.9090909090909091,
+      "threshold": 0.24606070530741972
+    },
+    {
+      "cost": 1.0,
+      "false_merges": 0,
+      "missed_matches": 1,
+      "ratio": 20.0,
+      "theoretical": 0.9523809523809523,
+      "threshold": 0.24606070530741972
+    }
+  ]
+}

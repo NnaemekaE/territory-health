@@ -1,0 +1,316 @@
+{
+  "_territory_meta": {
+    "is_synthetic": true,
+    "m_level_counts": [
+      {
+        "comparison": "name",
+        "levels": [
+          {
+            "count": 48,
+            "label": "Exact match on name_norm"
+          },
+          {
+            "count": 7,
+            "label": "Jaro-Winkler distance of name_norm >= 0.95"
+          },
+          {
+            "count": 5,
+            "label": "Jaro-Winkler distance of name_norm >= 0.88"
+          },
+          {
+            "count": 0,
+            "label": "Array intersection size >= 2"
+          },
+          {
+            "count": 1,
+            "label": "Array intersection size >= 1"
+          },
+          {
+            "count": 2,
+            "label": "same initials (2+), names differ"
+          },
+          {
+            "count": 0,
+            "label": "All other comparisons"
+          }
+        ],
+        "null": 0
+      },
+      {
+        "comparison": "country",
+        "levels": [
+          {
+            "count": 52,
+            "label": "Exact match on country"
+          },
+          {
+            "count": 0,
+            "label": "All other comparisons"
+          }
+        ],
+        "null": 11
+      },
+      {
+        "comparison": "city",
+        "levels": [
+          {
+            "count": 53,
+            "label": "Exact match on city"
+          },
+          {
+            "count": 0,
+            "label": "Levenshtein distance of city <= 2"
+          },
+          {
+            "count": 0,
+            "label": "All other comparisons"
+          }
+        ],
+        "null": 10
+      }
+    ],
+    "match_pairs": 63,
+    "method": "supervised Fellegi-Sunter: m and u counted on training labels",
+    "non_match_pairs": 1150401,
+    "prior": 5.476051401869159e-05,
+    "smoothing_pseudo_count": 1.0,
+    "train_rows": 72,
+    "train_rows_with_labels": 63,
+    "u_level_counts": [
+      {
+        "comparison": "name",
+        "levels": [
+          {
+            "count": 8,
+            "label": "Exact match on name_norm"
+          },
+          {
+            "count": 4,
+            "label": "Jaro-Winkler distance of name_norm >= 0.95"
+          },
+          {
+            "count": 76,
+            "label": "Jaro-Winkler distance of name_norm >= 0.88"
+          },
+          {
+            "count": 187,
+            "label": "Array intersection size >= 2"
+          },
+          {
+            "count": 4901,
+            "label": "Array intersection size >= 1"
+          },
+          {
+            "count": 600,
+            "label": "same initials (2+), names differ"
+          },
+          {
+            "count": 1144625,
+            "label": "All other comparisons"
+          }
+        ],
+        "null": 0
+      },
+      {
+        "comparison": "country",
+        "levels": [
+          {
+            "count": 180654,
+            "label": "Exact match on country"
+          },
+          {
+            "count": 352007,
+            "label": "All other comparisons"
+          }
+        ],
+        "null": 617740
+      },
+      {
+        "comparison": "city",
+        "levels": [
+          {
+            "count": 5724,
+            "label": "Exact match on city"
+          },
+          {
+            "count": 71,
+            "label": "Levenshtein distance of city <= 2"
+          },
+          {
+            "count": 466670,
+            "label": "All other comparisons"
+          }
+        ],
+        "null": 677936
+      }
+    ]
+  },
+  "additional_columns_to_retain": [],
+  "blocking_rules_to_generate_predictions": [
+    {
+      "blocking_rule": "l.\"first_token\" = r.\"first_token\"",
+      "sql_dialect": "duckdb"
+    },
+    {
+      "blocking_rule": "l.\"skeleton\" = r.\"skeleton\"",
+      "sql_dialect": "duckdb"
+    },
+    {
+      "blocking_rule": "l.initials = r.initials AND length(l.initials) >= 2",
+      "sql_dialect": "duckdb"
+    },
+    {
+      "blocking_rule": "l.\"second_token\" = r.\"second_token\"",
+      "sql_dialect": "duckdb"
+    }
+  ],
+  "comparison_vector_value_column_prefix": "gamma_",
+  "comparisons": [
+    {
+      "comparison_description": "CustomComparison",
+      "comparison_levels": [
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "is_null_level": true,
+          "label_for_charts": "name_norm is NULL",
+          "sql_condition": "\"name_norm_l\" IS NULL OR \"name_norm_r\" IS NULL"
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "Exact match on name_norm",
+          "m_probability": 0.7,
+          "sql_condition": "\"name_norm_l\" = \"name_norm_r\"",
+          "u_probability": 7.8233113817011e-06
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "Jaro-Winkler distance of name_norm >= 0.95",
+          "m_probability": 0.11428571428571428,
+          "sql_condition": "jaro_winkler_similarity(\"name_norm_l\", \"name_norm_r\") >= 0.95",
+          "u_probability": 4.346284100945056e-06
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "Jaro-Winkler distance of name_norm >= 0.88",
+          "m_probability": 0.08571428571428572,
+          "sql_condition": "jaro_winkler_similarity(\"name_norm_l\", \"name_norm_r\") >= 0.88",
+          "u_probability": 6.693277515455387e-05
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "Array intersection size >= 2",
+          "m_probability": 0.014285714285714285,
+          "sql_condition": "array_length(list_intersect(\"name_tokens_l\", \"name_tokens_r\")) >= 2",
+          "u_probability": 0.00016342028219553412
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "Array intersection size >= 1",
+          "m_probability": 0.02857142857142857,
+          "sql_condition": "array_length(list_intersect(\"name_tokens_l\", \"name_tokens_r\")) >= 1",
+          "u_probability": 0.0042610969325665325
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "same initials (2+), names differ",
+          "m_probability": 0.04285714285714286,
+          "sql_condition": "\"initials_l\" = \"initials_r\" AND length(\"initials_l\") >= 2",
+          "u_probability": 0.0005224233489335957
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "All other comparisons",
+          "m_probability": 0.014285714285714285,
+          "sql_condition": "ELSE",
+          "u_probability": 0.9949739570656672
+        }
+      ],
+      "output_column_name": "name"
+    },
+    {
+      "comparison_description": "ExactMatch",
+      "comparison_levels": [
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "is_null_level": true,
+          "label_for_charts": "country is NULL",
+          "sql_condition": "\"country_l\" IS NULL OR \"country_r\" IS NULL"
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "Exact match on country",
+          "m_probability": 0.9814814814814815,
+          "sql_condition": "\"country_l\" = \"country_r\"",
+          "u_probability": 0.3391543996861055
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "All other comparisons",
+          "m_probability": 0.018518518518518517,
+          "sql_condition": "ELSE",
+          "u_probability": 0.6608456003138945
+        }
+      ],
+      "output_column_name": "country"
+    },
+    {
+      "comparison_description": "LevenshteinAtThresholds",
+      "comparison_levels": [
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "is_null_level": true,
+          "label_for_charts": "city is NULL",
+          "sql_condition": "\"city_l\" IS NULL OR \"city_r\" IS NULL"
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "Exact match on city",
+          "m_probability": 0.9642857142857143,
+          "sql_condition": "\"city_l\" = \"city_r\"",
+          "u_probability": 0.012117222753710305
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "Levenshtein distance of city <= 2",
+          "m_probability": 0.017857142857142856,
+          "sql_condition": "levenshtein(\"city_l\", \"city_r\") <= 2",
+          "u_probability": 0.00015239127305976277
+        },
+        {
+          "fix_m_probability": false,
+          "fix_u_probability": false,
+          "label_for_charts": "All other comparisons",
+          "m_probability": 0.017857142857142856,
+          "sql_condition": "ELSE",
+          "u_probability": 0.9877303859732299
+        }
+      ],
+      "output_column_name": "city"
+    }
+  ],
+  "em_convergence": 0.0001,
+  "link_type": "link_only",
+  "match_weight_column_prefix": "mw_",
+  "max_iterations": 25,
+  "probability_two_random_records_match": 5.476051401869159e-05,
+  "retain_intermediate_calculation_columns": false,
+  "retain_matching_columns": false,
+  "source_dataset_column_name": "source_dataset",
+  "sql_dialect": "duckdb",
+  "term_frequency_adjustment_column_prefix": "tf_",
+  "unique_id_column_name": "unique_id"
+}

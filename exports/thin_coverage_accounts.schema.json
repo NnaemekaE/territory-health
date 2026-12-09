@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "thin_coverage_accounts.schema.json",
+  "title": "Thin-coverage account (territory-health export)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "raw_name",
+    "resolved_id_type",
+    "resolved_id",
+    "coverage",
+    "freshness",
+    "confidence",
+    "missing_slots",
+    "badge",
+    "is_synthetic"
+  ],
+  "properties": {
+    "raw_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "resolved_id_type": {
+      "enum": [
+        "cik",
+        "lei",
+        "qid",
+        "none"
+      ]
+    },
+    "resolved_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "coverage": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "freshness": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "missing_slots": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "identity",
+          "annual_financials",
+          "leadership_12m",
+          "event_90d",
+          "hierarchy"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "badge": {
+      "enum": [
+        "High",
+        "Medium",
+        "Verify before quoting",
+        "No public match"
+      ]
+    },
+    "is_synthetic": {
+      "type": "boolean"
+    }
+  }
+}
