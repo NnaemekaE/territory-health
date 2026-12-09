@@ -53,9 +53,12 @@
   th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
   th { color: var(--text-secondary); font-weight: 600; }
   td.n { text-align: right; font-variant-numeric: tabular-nums; }
-  .ops-only { display: none; }
+  .ops-only, .ops-block { display: none; }
   body.ops .ops-only { display: table-cell; }
+  body.ops .ops-block { display: block; }
   body.ops .seller-only { display: none; }
+  .chip { display: inline-block; border: 1px solid var(--axis); border-radius: 4px; padding: 0 5px;
+    margin: 1px 0 1px 4px; font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
   .badge { white-space: nowrap; font-weight: 600; }
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
   .b-High .dot { background: var(--good); }
@@ -64,16 +67,31 @@
   .b-No .dot { background: var(--neutral); }
   .scroll { max-height: 520px; overflow: auto; border: 1px solid var(--grid); border-radius: 6px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid2 > * { min-width: 0; }
   @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
   .card { border: 1px solid var(--axis); border-radius: 8px; padding: 12px 14px; background: var(--surface-2); min-height: 220px; }
   .card h3 { margin: 0 0 6px; font-size: 16px; }
   .card ul { padding-left: 18px; margin: 6px 0; }
   .card li { margin: 3px 0; }
-  .box { border: 1px solid var(--grid); border-radius: 8px; padding: 12px 14px; }
+  .box { border: 1px solid var(--grid); border-radius: 8px; padding: 12px 14px; overflow-x: auto; margin-bottom: 16px; }
+  .box.cal { max-width: 620px; }
+  .answer { border-left: 4px solid var(--series-1); padding: 4px 12px; margin: 10px 0; }
+  body.ops main { max-width: none; }
+  body.ops .scroll table { font-size: 12px; }
+  body.ops .scroll th, body.ops .scroll td { padding: 4px 5px; }
+  body.ops td.badge { white-space: normal; }
+  td.typed { max-width: 210px; }
+  td.partof { max-width: 150px; }
+  .scroll td.ops-only { overflow-wrap: break-word; }
+  td.n { white-space: nowrap; }
+  td.why { min-width: 180px; }
+  td.kp { min-width: 90px; }
+  td.miss { min-width: 100px; max-width: 120px; overflow-wrap: anywhere; }
   select { font: inherit; padding: 4px; max-width: 100%; }
   svg text { fill: var(--text-secondary); font-size: 11px; }
   .tip { position: absolute; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
-    border: 1px solid var(--axis); border-radius: 4px; padding: 6px 8px; font-size: 12px; display: none; }
+    border: 1px solid var(--axis); border-radius: 4px; padding: 6px 8px; font-size: 12px; display: none;
+    min-width: 220px; max-width: 320px; }
   a { color: var(--series-1); }
   footer { margin-top: 32px; font-size: 12px; }
 </style>
@@ -84,60 +102,63 @@
 <div class="banner">SYNTHETIC territory list. Public identity records real. NOT A CLAIM: nothing here describes any vendor's product, data, terms, or methods.</div>
 
 <h1>Territory context health</h1>
-<p class="muted">The decision this supports: which accounts can a seller trust AI output on today, and what should the data team collect next? Scored as of {{ as_of }}.</p>
-<p class="labels"><span>MEASURED</span><span>SYNTHETIC</span><span>ASSUMPTION</span><span>ILLUSTRATIVE</span><span>NOT A CLAIM</span></p>
+<p class="muted">The decision this supports: for which accounts can a seller trust the account facts an assistant would show today (is this the right company, and is the record thin or stale), and what should the data team collect next? Scored as of {{ as_of }}.</p>
+<p class="labels"><span title="Produced by make results from committed data and code">MEASURED</span><span title="Generated data, or a result computed on it">SYNTHETIC</span><span title="A stated default, in territory/config.py">ASSUMPTION</span><span title="Example output">ILLUSTRATIVE</span><span title="A first version of the badge policy, the five-slot model, and the difficulty classes">DRAFT v0.1</span><span title="Nothing here describes any vendor's product, data, terms, or methods">NOT A CLAIM</span></p>
 
-<p class="headline">{{ ev.rollup.rows }} rows, <b>{{ ev.rollup.distinct_buying_entities }}</b> distinct buying entities, <b>{{ ev.rollup.rows_without_public_financial_source }}</b> with no public financial source on record ({{ ev.rollup.resolved_rows_without_public_financial_source }} resolved to an entity with no SEC financials, {{ ev.rollup.unresolved_rows_without_public_financial_source }} unresolved).</p>
-<p class="muted">MEASURED on the SYNTHETIC list. {{ ev.rollup.resolved_buying_entities }} buying entities from {{ ev.rollup.resolved_rows }} resolved rows, plus {{ ev.rollup.unresolved_rows }} unresolved rows counted one each. The generator built in {{ ev.rollup.true_distinct_buying_entities }}. Original rows are kept; the roll-up is a view.</p>
+<p class="headline">{{ terr.rows }} SYNTHETIC rows, <b>{{ terr.distinct_buying_entities }}</b> distinct buying entities. <b>{{ terr.buying_entities_without_annual_financials }}</b> of the {{ terr.resolved_buying_entities }} resolved buying entities have no annual financials in the sources this tool reads.</p>
+<p class="muted">MEASURED on the SYNTHETIC list. {{ terr.resolved_buying_entities }} buying entities from {{ terr.resolved_rows }} resolved rows, plus {{ terr.unresolved_rows }} unresolved rows counted one each. True count, known from how the list was built: {{ terr.true_distinct_buying_entities }}. The roll-up flags {{ terr.rows_flagged_by_rollup }} rows (column "Part of": a subsidiary rolled up to its parent, or a further row of the same buying entity); {{ terr.buying_entities_with_several_rows }} buying entities hold more than one row. Original rows are kept; the roll-up is a view. "No annual financials" means none in SEC filings, the only financial source read here; national registries were not checked.</p>
+{% set hi = policy_rows[0] %}{% set me = policy_rows[1] %}{% set g0 = gaps[0] %}
+<p class="answer"><b>Trust today:</b> {{ terr.badges['High'] + terr.badges['Medium'] }} of {{ terr.rows }} rows show facts (High {{ terr.badges['High'] }}, Medium {{ terr.badges['Medium'] }}). On a separate SYNTHETIC evaluation list, High was right {{ hi.correct_links|int }} of {{ hi.n|int }} times and Medium {{ me.correct_links|int }} of {{ me.n|int }}. <b>Collect first:</b> {{ g0.suggested_action|lower }}; it closes {{ g0.slots }} on {{ g0.accounts }} accounts.</p>
 
 <div class="toggle" role="group" aria-label="View">
   <button id="btn-seller" aria-pressed="true">Seller view</button>
   <button id="btn-ops" aria-pressed="false">Ops view</button>
-  <span class="muted" style="margin-left:10px">The seller sees one badge and one instruction. The data team sees three scores, the key path, and the link probability.</span>
+  <span class="muted" style="margin-left:10px">The seller sees one badge and one instruction. The data team sees three scores, the key path, the link probability, and why each badge was given.</span>
 </div>
 
-<h2>Accounts ({{ table_rows }} of {{ n_rows }}, highest priority first)</h2>
+<h2>Accounts ({{ table_rows }} of {{ n_rows }}, highest priority first; SYNTHETIC)</h2>
 <div class="scroll">
 <table>
 <thead><tr>
   <th>Row</th><th>Typed in the CRM</th><th class="n">Priority</th>
-  <th class="seller-only">Company</th><th>Badge</th><th class="seller-only">What to do</th>
-  <th class="ops-only">Best candidate</th><th class="ops-only">Key path</th><th class="ops-only n">Link prob.</th>
+  <th class="seller-only">Company</th><th>Badge</th><th class="seller-only">What to do</th><th>Part of</th>
+  <th class="ops-only">Best candidate</th><th class="ops-only">Why this badge</th><th class="ops-only">Key path</th><th class="ops-only n">Link prob.</th>
   <th class="ops-only n">Coverage</th><th class="ops-only n">Freshness</th><th class="ops-only n">Confidence</th>
-  <th class="ops-only">Buying entity</th><th class="ops-only">Missing slots</th>
+  <th class="ops-only">Missing slots</th>
 </tr></thead>
 <tbody>
 {% for r in rows %}
 <tr class="acct">
-  <td>{{ r.row_id }}</td><td>{{ r.typed }}</td><td class="n">{{ r.priority }}</td>
+  <td>{{ r.row_id }}</td><td class="typed">{{ r.typed }}{% if r.typed_site %}<span class="chip">web {{ r.typed_site }}</span>{% endif %}{% if r.typed_lei %}<span class="chip">LEI {{ r.typed_lei }}</span>{% endif %}</td><td class="n">{{ r.priority }}</td>
   <td class="seller-only">{{ r.matched }}</td>
   <td class="badge b-{{ r.badge.split(' ')[0] }}"><span class="dot"></span>{{ r.badge }}</td>
   <td class="seller-only">{{ r.instruction }}</td>
-  <td class="ops-only">{{ r.candidate }}</td><td class="ops-only">{{ r.key_path }}</td><td class="ops-only n">{{ r.probability }}</td>
+  <td class="partof">{{ r.rolled_into }}</td>
+  <td class="ops-only">{{ r.candidate }}</td><td class="ops-only why">{{ r.why }}</td><td class="ops-only kp">{{ r.key_path }}</td><td class="ops-only n">{{ r.probability }}</td>
   <td class="ops-only n">{{ r.coverage }}</td><td class="ops-only n">{{ r.freshness }}</td><td class="ops-only n">{{ r.confidence }}</td>
-  <td class="ops-only">{{ r.buying }}</td><td class="ops-only">{{ r.missing }}</td>
+  <td class="ops-only miss">{{ r.missing }}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
-<p class="muted">Badges over all {{ n_rows }} rows: {% for b, n in badge_counts|dictsort %}{{ b }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}. Account priority is a SYNTHETIC example input (ASSUMPTION); replace it with your own.</p>
+<p class="muted">Badges over all {{ n_rows }} rows: {% for b, n in terr.badges.items() %}{{ b }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}. Half of these rows trained the matcher, so their badges are in-sample; accuracy below comes from a separate evaluation list. Account priority is a SYNTHETIC example input (ASSUMPTION); for your own list, put a priority file under data/local/ and run <code>make territory</code>.</p>
 
-<h2>Collect next: top five gaps</h2>
+<h2>Collect next: top five gaps (SYNTHETIC list)</h2>
 <table>
-<thead><tr><th>Slot</th><th>Gap</th><th>Why</th><th>Suggested action</th><th class="n">Accounts</th><th class="n">Priority total</th></tr></thead>
+<thead><tr><th>Slots</th><th>Gap</th><th>Why</th><th>Suggested action</th><th class="n">Accounts</th><th class="n">Rows</th><th class="n">Priority total</th></tr></thead>
 <tbody>
 {% for g in gaps %}
-<tr><td>{{ g.slot }}</td><td>{{ g.gap }}</td><td>{{ g.reason }}</td><td>{{ g.suggested_action }}</td><td class="n">{{ g.accounts }}</td><td class="n">{{ g.priority_total }}</td></tr>
+<tr><td>{{ g.slots }}</td><td>{{ g.gap }}</td><td>{{ g.reason }}</td><td>{{ g.suggested_action }}</td><td class="n">{{ g.accounts }}</td><td class="n">{{ g.rows }}</td><td class="n">{{ g.priority_total }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
-<p class="muted">The full ranked backlog is <code>exports/collect_next_backlog_SYNTHETIC.csv</code>.</p>
+<p class="muted">The full ranked backlog is <a href="../exports/collect_next_backlog_SYNTHETIC.csv">exports/collect_next_backlog_SYNTHETIC.csv</a>. One action can close several slots; each account counts once per action.</p>
 
-<h2>Entity resolution (held-out split, MEASURED)</h2>
-<div class="grid2">
+<h2>Entity resolution on the evaluation list (MEASURED, {{ e.rows }} SYNTHETIC rows)</h2>
+<p class="muted">The evaluation list is a second list from the same generator (seed {{ evaluation_seed }}), sharing no company with the main list. No choice was made on it: the matcher, the threshold rule, and the badge cutoffs were fixed first. An earlier held-out split was seen during development; it is now called the development split and is reported in <a href="../RESULTS.md">RESULTS.md</a> only.</p>
 <div class="box">
-<p><b>Merge threshold {{ ev.threshold.threshold|num(3) }}</b>, chosen on out-of-fold scores of the training split to minimize expected cost when a false merge costs {{ ev.threshold.cost_false_merge|num(0) }} times a missed match (ASSUMPTION). With calibrated probabilities the break-even point would be {{ ev.threshold.theoretical|num(3) }}. At that point the held-out split would have {{ ev.break_even.heldout_false_merges }} false merges and {{ ev.break_even.heldout_missed }} missed matches, against {{ chosen_row.heldout_false_merges }} and {{ chosen_row.heldout_missed }} at the chosen threshold (comparison only; the threshold was not changed after this was seen). A false merge puts the right facts on the wrong account, so it costs more than a record that starts empty.</p>
+<p><b>Merge threshold {{ ev.threshold.threshold|num(3) }}</b> (<a href="../docs/adr/001-merge-threshold-cost.md">ADR 001</a>): the break-even point when a false merge costs {{ ev.threshold.cost_false_merge|num(0) }} times a missed match (ASSUMPTION). The out-of-fold training rows did not prove a lower threshold safe, so break-even holds. On the evaluation list it gives {{ chosen_row.eval_false_merges }} false merges and {{ chosen_row.eval_missed }} missed matches; the previous rule (threshold {{ chosen_row.previous_threshold|num(3) }}) would give {{ chosen_row.previous_eval_false_merges }} and {{ chosen_row.previous_eval_missed }}. This list has no confusable wrong candidates, so it cannot show what a lower threshold risks.</p>
 <table>
 <thead><tr><th>Class</th><th class="n">n</th><th class="n">Precision (95% CI)</th><th class="n">Recall (95% CI)</th><th class="n">F1 (95% CI)</th></tr></thead>
 <tbody>
@@ -153,11 +174,11 @@
 <td class="n">{{ overall.f1|num }} ({{ overall.f1_lo|num }} to {{ overall.f1_hi|num }})</td></tr>
 </tbody>
 </table>
-<p class="muted">Labels are known by construction from the generator, not hand-annotated. Small n per class: read the intervals, not the point estimates. "n/a" means no link was shown or no true match exists in that class.</p>
+<p class="muted">Labels are known by construction from the generator, not hand-annotated. Small n per class: read the intervals, not the point estimates. "n/a" means no link was shown or no true match exists in that class. With the city column blanked, recall falls to {{ nc.overall.recall|pct }} and High accounts fall from {{ e.badges['High'] }} to {{ nc.badges['High'] }}: the SYNTHETIC rows copy the true city and website, which a real CRM often lacks.</p>
 </div>
-<div class="box" style="position:relative">
-<p><b>Calibration of link probability</b> (top candidate per held-out row; Brier {{ ev.brier|num(3) }}, ECE {{ ev.ece|num(3) }})</p>
-<svg id="cal" viewBox="0 0 360 318" width="100%" role="img" aria-label="Calibration: mean predicted link probability against observed share correct, one dot per probability bin">
+<div class="box cal" style="position:relative">
+<p><b>Calibration of link probability, SYNTHETIC evaluation list</b> (top candidate per row). When the model says 90%, is it right about 90% of the time? Brier score {{ e.brier|num(3) }} and expected calibration error {{ e.ece|num(3) }} (0 is perfect for both).</p>
+<svg id="cal" viewBox="0 0 360 318" width="100%" role="img" aria-label="Calibration on the SYNTHETIC evaluation list: mean predicted link probability against observed share correct, one dot per probability bin">
   <g transform="translate(44,32)">
     {% for t in [0, 0.25, 0.5, 0.75, 1] %}
     <line x1="0" x2="296" y1="{{ 250 - 250*t }}" y2="{{ 250 - 250*t }}" stroke="var(--grid)" stroke-width="1"/>
@@ -184,33 +205,32 @@
 </table>
 <p class="muted">Dots on the dashed line are perfectly calibrated. Vertical bars are 95% Wilson intervals.</p>
 </div>
-</div>
 
-<h2>Confidence policy (badge precision on the held-out split)</h2>
+<h2>Confidence policy (badge precision on the SYNTHETIC evaluation list)</h2>
 <table>
-<thead><tr><th>Badge</th><th class="n">Accounts</th><th>Facts shown</th><th class="n">Link precision (95% CI)</th><th class="n">Target</th><th>Meets target</th><th class="n">True match existed</th></tr></thead>
+<thead><tr><th>Badge</th><th class="n">Accounts</th><th>Facts shown</th><th class="n">Link precision (95% CI)</th><th class="n">Target</th><th>Target reached?</th><th class="n">True match existed</th></tr></thead>
 <tbody>
 {% for p in policy_rows %}
 <tr><td class="badge b-{{ p.badge.split(' ')[0] }}"><span class="dot"></span>{{ p.badge }}</td><td class="n">{{ p.n }}</td><td>{{ 'yes' if p.facts_shown else 'no' }}</td>
 <td class="n">{% if p.facts_shown %}{{ p.precision|pct }} ({{ p.ci_low|pct }} to {{ p.ci_high|pct }}){% else %}not applicable{% endif %}</td>
 <td class="n">{% if p.target is not none %}{{ p.target|pct }}{% else %}abstain{% endif %}</td>
-<td>{% if p.meets_target is none %}{% if p.facts_shown %}no accounts{% else %}not applicable{% endif %}{% elif p.meets_target %}yes{% else %}no{% endif %}</td>
+<td>{% if not p.facts_shown %}not applicable{% elif p.verdict is none %}no accounts{% elif p.verdict == 'not confirmed' %}not confirmed (needs {{ p.n_to_confirm|int }} all-correct accounts){% else %}{{ p.verdict }}{% endif %}</td>
 <td class="n">{{ p.true_match_existed }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
-<p class="muted">Cutoffs were set on the training split: High at confidence {{ ev.policy.high_cutoff|num(3) }} or above, Medium at {{ ev.policy.medium_cutoff|num(3) }} or above. Confidence is the weakest link on the evidence path: the link probability or the identity source tier (ASSUMPTION tiers). Below Medium the seller sees "Verify before quoting" instead of facts.</p>
+<p class="muted">Policy: <a href="../docs/adr/002-seller-vs-ops-view.md">ADR 002</a>. Cutoffs were set on the training split: High at confidence {{ ev.policy.high_cutoff|num(3) }} or above (set by the {{ ev.policy.high_set_by }}), Medium at {{ ev.policy.medium_cutoff|num(3) }} or above (set by the {{ ev.policy.medium_set_by }}). A target counts as reached only when the 95% interval's lower bound reaches it. Confidence is the weakest link on the evidence path: the link probability or the identity source tier (ASSUMPTION tiers). Below Medium the seller sees "Verify before quoting" instead of facts.</p>
 
 <h2>New opportunity: empty record versus resolved record</h2>
-<p><label for="pick">Typed name: </label><select id="pick"></select> <span class="muted">ILLUSTRATIVE: every row of the SYNTHETIC list, resolved by the committed model.</span></p>
+<p><label for="pick">Pick a CRM row: </label><select id="pick"></select> <span class="muted">ILLUSTRATIVE: every row of the SYNTHETIC list, resolved by the committed model. To type any name, run <code>make card NAME="..."</code>.</span></p>
 <div class="grid2">
   <div class="card" id="card-empty"></div>
   <div class="card" id="card-resolved"></div>
 </div>
 
 <footer class="muted">
-<p>Data: U.S. Securities and Exchange Commission, EDGAR (public information; https://www.sec.gov/edgar). GLEIF LEI and relationship data (CC0; https://www.gleif.org). Wikidata structured data (CC0; https://www.wikidata.org). The territory list, its labels, and the account priorities are SYNTHETIC; real company names appear only as strings, and no relationship to this project is implied.</p>
-<p>Generated from code at git SHA {{ sha }}. Regenerate with <code>make results</code>. Labels: MEASURED (produced by make results), SYNTHETIC (generated data or a result on it), ASSUMPTION (a documented default), ILLUSTRATIVE (example output), NOT A CLAIM.</p>
+<p>Data: U.S. Securities and Exchange Commission, <a href="https://www.sec.gov/edgar">EDGAR</a> (public information). <a href="https://www.gleif.org">GLEIF</a> LEI and relationship data (CC0). <a href="https://www.wikidata.org">Wikidata</a> structured data (CC0). The territory lists ({{ messy_file }}, {{ eval_file }}), their labels, and the account priorities are SYNTHETIC; real company names appear only as strings, and no relationship to this project is implied.</p>
+<p>Produced by territory-health from code at git SHA {{ sha }}; seed {{ seed }} (evaluation list {{ evaluation_seed }}); generated {{ generated }}; scored as of {{ as_of }}. Regenerate with <code>make results</code>. Labels: MEASURED (produced by make results), SYNTHETIC (generated data or a result on it), ASSUMPTION (a documented default), ILLUSTRATIVE (example output), DRAFT v0.1 (a first version, open to change), NOT A CLAIM.</p>
 </footer>
 </main>
 </div>
@@ -256,6 +276,7 @@
     if (t.website) typed.push("website " + t.website);
     if (t.city) typed.push("city " + t.city);
     if (t.country) typed.push("country " + t.country);
+    if (t.lei) typed.push("LEI " + t.lei);
     e.appendChild(el("p", typed.length ? "Typed: " + typed.join(", ") : "Nothing else typed."));
     e.appendChild(el("p", c.empty.note));
     var res = c.resolved;
@@ -264,6 +285,7 @@
     var d = el("span"); d.className = "dot"; b.appendChild(d); b.appendChild(document.createTextNode(res.badge));
     r.appendChild(b);
     r.appendChild(el("p", res.instruction));
+    if (res.why) { var w = el("p", "Why: " + res.why); w.className = "muted"; r.appendChild(w); }
     if (res.state === "resolved") {
       var ids = Object.keys(res.ids).map(function (k) { return k + " " + res.ids[k]; }).join(", ");
       r.appendChild(el("p", ids + (res.location ? " | " + res.location : "")));
@@ -278,7 +300,7 @@
       r.appendChild(ul);
     }
     var o = res.ops, ops = el("p");
-    ops.className = "muted";
+    ops.className = "muted ops-block";
     ops.textContent = "Ops: key path " + o.key_path + "; link probability " + (o.link_probability === null ? "n/a" : o.link_probability.toFixed(3)) +
       "; coverage " + (o.coverage === null ? "n/a" : Math.round(100 * o.coverage) + "%") +
       "; freshness " + (o.freshness === null ? "n/a" : Math.round(100 * o.freshness) + "%") +
@@ -287,7 +309,8 @@
     r.appendChild(ops);
   }
   pick.addEventListener("change", function () { show(Number(pick.value)); });
-  show(0);
+  pick.value = String({{ default_card }});
+  show({{ default_card }});
 })();
 </script>
 </body>

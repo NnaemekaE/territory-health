@@ -4,7 +4,8 @@ Network steps, all cached under cache/ (gitignored) so a rebuild reuses response
 
 1. Wikidata: confirm property ids; every item with a CIK (P5531); listed GB, DE, FR
    companies with an LEI; QIDs for every LEI in the GLEIF slice.
-2. SEC: one request for the ticker file (refused with the default User-Agent); then the
+2. SEC: one request for the ticker file (it may be refused with the default User-Agent; the
+   manifest records the outcome); then the
    submissions JSON (plus paged history when needed) and companyfacts for a seeded sample of
    CIKs that Wikidata lists on NYSE or NASDAQ.
 3. GLEIF: LEI records for every Wikidata LEI; subsidiaries (ultimate children) of seeded US

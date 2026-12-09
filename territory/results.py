@@ -15,6 +15,7 @@ import platform
 import re
 import subprocess
 from importlib.metadata import version
+from typing import Any
 
 import pandas as pd
 
@@ -23,6 +24,7 @@ from territory.config import (
     AS_OF,
     COST_FALSE_MERGE,
     DERIVED,
+    EVALUATION_SEED,
     EXPORTS,
     PUBLIC,
     REPO,
@@ -31,6 +33,7 @@ from territory.config import (
     SYNTH,
 )
 from territory.evaluate.evaluate import Evaluation, evaluate
+from territory.evaluate.metrics import wilson
 from territory.exports import AUDIT_FILE, BACKLOG_FILE, THIN_FILE, write_exports
 from territory.pipeline import ACCOUNTS_FILE, SLOTS_FILE, run
 from territory.universe.unify import load_universe
@@ -39,13 +42,20 @@ START, END = "<!-- results:start -->", "<!-- results:end -->"
 COMMAND = "make results  (uv run python -m territory.results)"
 
 
+# Files `make results` itself rewrites. Their state says nothing about the code the numbers
+# were computed from, so they do not mark the SHA dirty.
+GENERATED = ("RESULTS.md", "README.md", "site", "exports", "data/derived")
+
+
 def git_sha() -> str:
+    """HEAD, with "-dirty" when tracked code or data differ from it."""
     try:
         sha = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, check=True
         ).stdout.strip()
+        exclude = [f":(exclude){p}" for p in GENERATED]
         dirty = subprocess.run(
-            ["git", "status", "--porcelain", "--untracked-files=no"],
+            ["git", "status", "--porcelain", "--untracked-files=no", "--", ".", *exclude],
             cwd=REPO,
             capture_output=True,
             text=True,
@@ -132,139 +142,241 @@ def universe_lines() -> list[str]:
     ]
 
 
-def results_block(ev: Evaluation | None = None) -> str:
-    ev = ev or evaluate()
-    acc = pd.read_csv(DERIVED / ACCOUNTS_FILE, dtype={"row_id": str})
-    bl = pd.read_csv(EXPORTS / BACKLOG_FILE, dtype={"row_ids": str})
-    thin = (EXPORTS / THIN_FILE).read_text("utf-8").splitlines()
-    r = ev.rollup
-    t = ev.threshold
-    lines = [
-        "### Territory headline (MEASURED on the SYNTHETIC list)",
-        "",
-        f"{r['rows']} rows, {r['distinct_buying_entities']} distinct buying entities, "
-        f"{r['rows_without_public_financial_source']} with no public financial source on record "
-        f"({r['resolved_rows_without_public_financial_source']} resolved to an entity with no "
-        f"SEC financials, {r['unresolved_rows_without_public_financial_source']} unresolved).",
-        "",
-        "| Item | Value |",
-        "|---|---|",
-        f"| Rows in the messy list (8 classes of 25) | {r['rows']} |",
-        f"| Rows resolved (link accepted at or above the threshold) | {r['resolved_rows']} |",
-        f"| Buying entities among resolved rows | {r['resolved_buying_entities']} |",
-        f"| Unresolved rows, counted one account each | {r['unresolved_rows']} |",
-        f"| Distinct buying entities (resolved plus unresolved) | {r['distinct_buying_entities']} |",  # noqa: E501
-        f"| Distinct buying entities built in by the generator | "
-        f"{r['true_distinct_buying_entities']} |",
-        f"| Resolved rows whose buying entity is the true one | "
-        f"{r['resolved_rows_with_right_buying_entity']} of {r['resolved_rows']} |",
-        f"| Rows with no public financial source on record (annual financials slot missing) | "
-        f"{r['rows_without_public_financial_source']} |",
-        f"| ... resolved to an entity with no SEC financials | "
-        f"{r['resolved_rows_without_public_financial_source']} |",
-        f"| ... unresolved, so no source is known | "
-        f"{r['unresolved_rows_without_public_financial_source']} |",
-        "",
-        *universe_lines(),
-        "### Merge threshold (ADR 001; chosen on out-of-fold training scores)",
-        "",
-        f"A false merge costs {COST_FALSE_MERGE:g} times a missed match (ASSUMPTION). "
-        f"Chosen threshold: {f3(t['threshold'])} (break-even for calibrated probabilities: "
-        f"{f3(t['theoretical'])}). Training split, out-of-fold, at that threshold: "
-        f"{count(t['false_merges'], 'false merge')}, "
-        f"{count(t['missed_matches'], 'missed match', 'missed matches')}, "
-        f"expected cost {t['cost']:g}.",
-        "",
-        "| Cost ratio | Threshold | Train false merges | Train missed | "
-        "Held-out false merges | Held-out missed |",
-        "|---|---|---|---|---|---|",
-    ]
-    for s in ev.sensitivity.to_dict("records"):
-        lines.append(
-            f"| {s['ratio']:g}:1 | {f3(s['threshold'])} | {s['train_false_merges']} | "
-            f"{s['train_missed']} | {s['heldout_false_merges']} | {s['heldout_missed']} |"
-        )
-    be = ev.break_even
-    lines.append(
-        f"| {COST_FALSE_MERGE:g}:1, break-even point, not used (comparison only) | "
-        f"{f3(be['threshold'])} | {be['train_false_merges']} | {be['train_missed']} | "
-        f"{be['heldout_false_merges']} | {be['heldout_missed']} |"
-    )
-    kp = ev.key_paths
-    lines += [
-        "",
-        "Hard-key link probabilities (precision on the training split, Beta(1, 1) prior): "
-        + "; ".join(
-            f"{k.split(':')[1]} {v['correct']} of {v['n']}, p = {f3(v['probability'])}"
-            for k, v in kp.items()
-        )
-        + ".",
-        "",
-        "### Precision, recall, F1 by difficulty class (held-out split, MEASURED)",
-        "",
-        "Labels are known by construction, not hand-annotated. 95% Wilson intervals for "
-        "precision and recall; 95% bootstrap interval for F1.",
-        "",
+def verdict_words(row: dict) -> str:
+    v = row.get("verdict")
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return "no accounts"
+    if v == "not confirmed":
+        return f"not confirmed (needs {int(row['n_to_confirm'])} all-correct accounts)"
+    return str(v)
+
+
+def prf_lines(rows: list[dict]) -> list[str]:
+    out = [
         "| Class | n | Links accepted | Correct | False merges | Precision (CI) | Recall (CI) | F1 (CI) |",  # noqa: E501
         "|---|---|---|---|---|---|---|---|",
     ]
-    for c in [*ev.by_class.to_dict("records"), ev.overall]:
-        lines.append(
+    for c in rows:
+        out.append(
             f"| {c['class']} | {c['n']} | {c['links_shown']} | {c['correct']} | "
             f"{c['false_merges']} | {pct(c['precision'])} ({ci(c['precision_lo'], c['precision_hi'])}) | "  # noqa: E501
             f"{pct(c['recall'])} ({ci(c['recall_lo'], c['recall_hi'])}) | "
             f"{f3(c['f1'])} ({f3(c['f1_lo'])} to {f3(c['f1_hi'])}) |"
         )
-    lines += [
-        "",
-        "### Calibration of link probability (held-out, top candidate per row)",
-        "",
-        f"Brier score {f3(ev.brier)}; expected calibration error {f3(ev.ece)}.",
-        "",
-        "| Bin | n | Mean predicted | Observed correct (CI) |",
-        "|---|---|---|---|",
-    ]
-    for b in ev.calibration.to_dict("records"):
-        if not b.get("n"):
-            lines.append(f"| {b['bin']} | 0 | n/a | n/a |")
-            continue
-        lines.append(
-            f"| {b['bin']} | {b['n']} | {pct(b['mean_probability'], 1)} | "
-            f"{pct(b['observed_correct'], 1)} ({ci(b['observed_ci_low'], b['observed_ci_high'])}) |"
-        )
-    p = ev.policy
-    lines += [
-        "",
-        "### Confidence policy (cutoffs from training, precision on held-out)",
-        "",
-        f"High: confidence at or above {f3(p['high_cutoff'])} (target {pct(p['target_high'])}). "
-        f"Medium: at or above {f3(p['medium_cutoff'])} (target {pct(p['target_medium'])}). "
-        'Below Medium the seller sees "Verify before quoting" and no facts.',
-        "",
-        "| Badge | Accounts | Facts shown | Link precision (CI) | Meets target | True match existed |",  # noqa: E501
+    return out
+
+
+def policy_lines(table: pd.DataFrame) -> list[str]:
+    out = [
+        "| Badge | Accounts | Facts shown | Link precision (CI) | Target reached? | True match existed |",  # noqa: E501
         "|---|---|---|---|---|---|",
     ]
-    for row in ev.policy_table.to_dict("records"):
+    for row in table.to_dict("records"):
         if row["facts_shown"]:
             prec = f"{pct(row['precision'])} ({ci(row['ci_low'], row['ci_high'])})"
-            meets = (
-                "no accounts"
-                if row["meets_target"] is None
-                else ("yes" if row["meets_target"] else "no")
-            )
+            meets = verdict_words(row)
         else:
             prec, meets = "not applicable", "abstains"
-        lines.append(
+        out.append(
             f"| {row['badge']} | {row['n']} | {'yes' if row['facts_shown'] else 'no'} | {prec} | "
             f"{meets} | {row['true_match_existed']} |"
         )
+    return out
+
+
+def key_path_notes(kp: dict[str, Any], high: float) -> list[str]:
+    """Which typed keys can reach High, and which one would lose it to a single wrong link."""
+    word = {"lei": "LEI", "domain": "website", "ticker": "ticker"}
+    capped = [word.get(k.split(":")[1], k) for k, v in kp.items() if v["probability"] < high]
+    edge = [
+        word.get(k.split(":")[1], k)
+        for k, v in kp.items()
+        if v["probability"] >= high and (v["correct"] + 1) / (v["n"] + 3) < high
+    ]
+    out = []
+    if capped:
+        out.append(
+            f"A typed {' or '.join(capped)} gives Medium at best: its probability is below the "
+            f"High cutoff {f3(high)} because the training split holds few such rows, not "
+            "because the key is weak."
+        )
+    if edge:
+        out.append(
+            f"A typed {' or '.join(edge)} reaches High by a thin margin: one wrong link of that "
+            "kind in training would move every such account to Medium."
+        )
+    return [" ".join(out)] if out else []
+
+
+def band_lines(ev: Evaluation) -> list[str]:
+    """Why the evidence test held (or moved) the threshold at the stated cost ratio."""
+    s = ev.sensitivity[ev.sensitivity["ratio"] == COST_FALSE_MERGE].iloc[0]
+    n, k = int(s["previous_band_n"]), int(s["previous_band_correct"])
+    if n == 0 or s["previous_threshold"] == s["threshold"]:
+        return []
+    lo, hi = wilson(k, n)
+    below = s["previous_threshold"] < s["theoretical"]
+    bound = f"lower bound {f3(lo)}" if below else f"upper bound {f3(hi)}"
+    verb = "lower" if below else "raise"
+    return [
+        f"At {COST_FALSE_MERGE:g}:1 the bare cost minimum would {verb} the threshold to "
+        f"{f3(s['previous_threshold'])}, which changes the decision on {n} training rows "
+        f"({k} of them right links). Their 95% Wilson {bound} does not clear break-even "
+        f"{f3(s['theoretical'])}, so the training rows do not prove the move pays.",
+        "",
+    ]
+
+
+def _badge_row(table: pd.DataFrame, badge: str) -> dict:
+    return table[table["badge"] == badge].iloc[0].to_dict()
+
+
+def summary_lines(ev: Evaluation) -> list[str]:
+    e, nc, t, r = ev.evaluation, ev.no_city, ev.threshold, ev.territory
+    o = e.overall
+    hi, me = _badge_row(e.policy_table, "High"), _badge_row(e.policy_table, "Medium")
+    sens = ev.sensitivity[ev.sensitivity["ratio"] == COST_FALSE_MERGE].iloc[0]
+    return [
+        "### Summary (plain English; every list here is SYNTHETIC)",
+        "",
+        f"- **Evaluation list (SYNTHETIC, MEASURED).** {e.rows} rows from a fresh seed "
+        f"({EVALUATION_SEED}), sharing no company with the main list. No choice was made on it. "
+        f"Links accepted: {o['links_shown']}, all correct: {o['correct']}, false merges: "
+        f"{o['false_merges']}. Precision {pct(o['precision'])} "
+        f"({ci(o['precision_lo'], o['precision_hi'])}), recall {pct(o['recall'])} "
+        f"({ci(o['recall_lo'], o['recall_hi'])}), F1 {f3(o['f1'])}.",
+        f"- **Badges.** High: {int(hi['correct_links'])} of {int(hi['n'])} right; the 95% "
+        f"interval starts at {pct(hi['ci_low'], 1)}, so the {pct(hi['target'])} target is "
+        f"{verdict_words(hi)}. Medium: {int(me['correct_links'])} of {int(me['n'])} right; the "
+        f"{pct(me['target'])} target is {verdict_words(me)}.",
+        f"- **Without a city.** With the city column blanked, recall falls to "
+        f"{pct(nc.overall['recall'])} and High accounts fall from {e.badges['High']} to "
+        f"{nc.badges['High']}. The SYNTHETIC rows copy the true city and website, so the "
+        "first number flatters a real CRM.",
+        f"- **Merge threshold.** {f3(t['threshold'])}, the break-even point for a "
+        f"{COST_FALSE_MERGE:g}:1 cost ratio (ASSUMPTION). The training rows did not prove it "
+        f"safe to go lower. On the evaluation list that costs {int(sens['eval_missed'])} missed "
+        f"matches and saves {int(sens['eval_false_merges'])} false merges; the previous rule "
+        f"(threshold {f3(sens['previous_threshold'])}) would have missed "
+        f"{int(sens['previous_eval_missed'])}. This list has no confusable wrong candidates, so "
+        "it cannot show what a lower threshold risks.",
+        f"- **The 200-row territory (SYNTHETIC).** {r['rows']} rows roll up to "
+        f"{r['distinct_buying_entities']} distinct buying entities (true count, known from how "
+        f"the list was built: {r['true_distinct_buying_entities']}). "
+        f"{r['buying_entities_without_annual_financials']}"
+        f" of the {r['resolved_buying_entities']} resolved buying entities have no annual "
+        "financials in the sources this tool reads (SEC only; national registries not "
+        "checked).",
+        "- **What happened to the old held-out split.** It was scored while the matcher was "
+        "still changing, and the short-ticker rule was tuned on it. It is now called the "
+        "development split and is reported in RESULTS.md only. The evaluation list replaces it.",
+        "",
+    ]
+
+
+def results_block(ev: Evaluation | None = None) -> str:
+    ev = ev or evaluate()
+    acc = pd.read_csv(DERIVED / ACCOUNTS_FILE, dtype={"row_id": str})
+    bl = pd.read_csv(EXPORTS / BACKLOG_FILE, dtype={"row_ids": str})
+    thin = (EXPORTS / THIN_FILE).read_text("utf-8").splitlines()
+    r, t, e, nc = ev.territory, ev.threshold, ev.evaluation, ev.no_city
+    by = r["rows_by_split"]
+    lines = [
+        *summary_lines(ev),
+        "### Territory headline (MEASURED on the SYNTHETIC 200-row list)",
+        "",
+        f"{r['rows']} rows ({by.get('train', 0)} training rows the matcher was fit on, "
+        f"{by.get('development', 0)} development rows), {r['distinct_buying_entities']} distinct "
+        "buying entities.",
+        "",
+        "| Item | Value |",
+        "|---|---|",
+        f"| Rows in the messy list | {r['rows']} |",
+        f"| Rows resolved (link accepted at or above the threshold) | {r['resolved_rows']} |",
+        f"| Buying entities among resolved rows | {r['resolved_buying_entities']} |",
+        f"| Unresolved rows, counted one account each | {r['unresolved_rows']} |",
+        f"| Distinct buying entities (resolved plus unresolved) | {r['distinct_buying_entities']} |",  # noqa: E501
+        f"| True count, known from how the list was built | {r['true_distinct_buying_entities']} |",
+        f"| Rows flagged by the roll-up (a subsidiary, or a further row of one buying entity) | "
+        f"{r['rows_flagged_by_rollup']} |",
+        f"| Rows that add no new buying entity | {r['rows_adding_no_new_buying_entity']} |",
+        f"| Buying entities with more than one row | {r['buying_entities_with_several_rows']} |",
+        f"| Resolved buying entities with no annual financials in the sources this tool reads | "
+        f"{r['buying_entities_without_annual_financials']} of {r['resolved_buying_entities']} |",
+        f"| Resolved rows linked to an entity with none (row level) | "
+        f"{r['resolved_rows_without_annual_financials']} of {r['resolved_rows']} |",
+        f"| Resolved buying entities that file with the SEC but sit outside the fetched pool "
+        f"(not counted as missing) | {r['buying_entities_sec_not_fetched']} |",
+        "| Badges over all rows (half are training rows, so in-sample) | "
+        + ", ".join(f"{b} {n}" for b, n in r["badges"].items())
+        + " |",
+        "",
+        f"### Entity resolution on the evaluation list (MEASURED, {e.rows} SYNTHETIC rows)",
+        "",
+        "Labels are known by construction, not hand-annotated. 95% Wilson intervals for "
+        "precision and recall; 95% bootstrap interval for F1, resampling whole buying entities.",
+        "",
+        *prf_lines([*e.by_class.to_dict("records"), e.overall]),
+        "",
+        "### Confidence policy (cutoffs from training, precision on the SYNTHETIC evaluation list)",  # noqa: E501
+        "",
+        f"High: confidence at or above {f3(ev.policy['high_cutoff'])} (target "
+        f"{pct(ev.policy['target_high'])}; set by the {ev.policy['high_set_by']}). Medium: at or "
+        f"above {f3(ev.policy['medium_cutoff'])} (target {pct(ev.policy['target_medium'])}; set "
+        f'by the {ev.policy["medium_set_by"]}). Below Medium the seller sees "Verify before '
+        "quoting\" and no facts. A target counts as reached only when the 95% interval's lower "
+        "bound reaches it.",
+        "",
+        *policy_lines(e.policy_table),
+        "",
+        "### Sensitivity: the SYNTHETIC evaluation list with the city column blanked (MEASURED)",
+        "",
+        f"Same model and cutoffs. Precision {pct(nc.overall['precision'])}, recall "
+        f"{pct(nc.overall['recall'])} ({ci(nc.overall['recall_lo'], nc.overall['recall_hi'])}), "
+        f"F1 {f3(nc.overall['f1'])}. Badges: "
+        + ", ".join(f"{b} {nc.badges[b]}" for b in nc.badges)
+        + " (with the city: "
+        + ", ".join(f"{b} {e.badges[b]}" for b in e.badges)
+        + ").",
+        "",
+        "### Merge threshold on the SYNTHETIC lists (ADR 001; chosen on out-of-fold training scores)",  # noqa: E501
+        "",
+        f"A false merge costs {COST_FALSE_MERGE:g} times a missed match (ASSUMPTION). Chosen "
+        f"threshold: {f3(t['threshold'])} (break-even: {f3(t['theoretical'])}). The rule moves "
+        "off break-even only when the training rows in between prove it pays (ADR 001). "
+        "Evaluation outcomes are reported, never used to choose. The previous rule (lowest "
+        "training cost, no evidence test) is shown for comparison.",
+        "",
+        *band_lines(ev),
+        "| Cost ratio | Threshold | Train false merges, missed | Eval false merges, missed | "
+        "Eval cost | Previous rule threshold | Previous rule eval false merges, missed | "
+        "Previous rule eval cost |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for s in ev.sensitivity.to_dict("records"):
+        lines.append(
+            f"| {s['ratio']:g}:1 | {f3(s['threshold'])} | {s['train_false_merges']}, "
+            f"{s['train_missed']} | {s['eval_false_merges']}, {s['eval_missed']} | "
+            f"{s['eval_cost']:g} | {f3(s['previous_threshold'])} | "
+            f"{s['previous_eval_false_merges']}, {s['previous_eval_missed']} | "
+            f"{s['previous_eval_cost']:g} |"
+        )
+    kp = ev.key_paths
     cov = acc["coverage"].fillna(0)
     resolved = acc[acc["linked_entity_id"].notna()]
     fr = resolved["freshness"].dropna()
-    slots = pd.read_csv(DERIVED / SLOTS_FILE)
     lines += [
         "",
-        "### Coverage, freshness, confidence (all 200 rows; three scores, never blended)",
+        "Hard-key link probabilities (right links on the training split, counted with one extra "
+        "right and one extra wrong link so a small sample cannot reach 100%): "
+        + "; ".join(
+            f"{k.split(':')[1]} {v['correct']} of {v['n']}, p = {f3(v['probability'])}"
+            for k, v in kp.items()
+        )
+        + ".",
+        *key_path_notes(kp, ev.policy["high_cutoff"]),
+        "",
+        "### Coverage, freshness, confidence (SYNTHETIC 200-row list; three scores, never blended)",  # noqa: E501
         "",
         "| Coverage | Accounts |",
         "|---|---|",
@@ -278,31 +390,19 @@ def results_block(ev: Evaluation | None = None) -> str:
         "",
         f"Freshness over resolved accounts: median {pct(fr.median()) if len(fr) else 'n/a'}, "
         f"all covered slots fresh for {int((fr == 1).sum())} of {len(resolved)}. "
-        f"Confidence: median {f3(acc['confidence'].median())} over all rows.",
-        "",
-        "| Slot | Filled | Known none | Missing | Stale (of covered) |",
-        "|---|---|---|---|---|",
-    ]
-    for s in SLOTS:
-        sel = slots[slots["slot"] == s]
-        lines.append(
-            f"| {s} | {int((sel['status'] == 'filled').sum())} | "
-            f"{int((sel['status'] == 'known_none').sum())} | {int((sel['status'] == 'missing').sum())} | "  # noqa: E501
-            f"{int((sel['fresh'] == False).sum())} |"  # noqa: E712
-        )
-    lines += [
-        "",
-        f"Slot counts are per linked entity ({slots['entity_id'].nunique()} entities), as of "
-        f"{AS_OF.strftime('%Y-%m-%d %H:%M UTC')}.",
+        "Snapshot-recency rules pass by construction in this run, because every snapshot was "
+        f"taken after the as-of instant. Confidence: median {f3(acc['confidence'].median())} "
+        "over all rows.",
         "",
         "### Top five collect-next gaps (priority-weighted; priority is a SYNTHETIC example)",
         "",
-        "| Slot | Gap | Reason | Accounts | Priority total |",
-        "|---|---|---|---|---|",
+        "| Slots | Gap | Reason | Accounts | Rows | Priority total |",
+        "|---|---|---|---|---|---|",
     ]
     for g in top_gaps(bl, 5).to_dict("records"):
         lines.append(
-            f"| {g['slot']} | {g['gap']} | {g['reason']} | {g['accounts']} | {g['priority_total']} |"  # noqa: E501
+            f"| {g['slots']} | {g['gap']} | {g['reason']} | {g['accounts']} | {g['rows']} | "
+            f"{g['priority_total']} |"
         )
     lines += [
         "",
@@ -314,6 +414,87 @@ def results_block(ev: Evaluation | None = None) -> str:
         "- Human audit of a seeded link sample (`data/SYNTHETIC/human_audit_TEMPLATE_SYNTHETIC.csv`, "  # noqa: E501
         f"{audit_rows()} links, verdict columns empty): pending human labels. Until a person "
         "fills it in, every accuracy number above rests on labels known by construction.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def appendix(ev: Evaluation | None = None) -> str:
+    """Supporting tables, in RESULTS.md only (outside the results block)."""
+    ev = ev or evaluate()
+    e, d = ev.evaluation, ev.development
+    slots = pd.read_csv(DERIVED / SLOTS_FILE)
+    lines = [
+        "## Appendix (supporting tables; RESULTS.md only)",
+        "",
+        "### Rows by difficulty class and split (SYNTHETIC)",
+        "",
+        "| Class | Train | Development | Evaluation |",
+        "|---|---|---|---|",
+    ]
+    for row in ev.splits.to_dict("records"):
+        lines.append(
+            f"| {row['difficulty_class']} | {row['train']} | {row['development']} | "
+            f"{row['evaluation']} |"
+        )
+    lines += [
+        "",
+        "### Calibration of link probability (SYNTHETIC evaluation list, top candidate per row)",
+        "",
+        f"Brier score {f3(e.brier)}; expected calibration error {f3(e.ece)}.",
+        "",
+        "| Bin | n | Mean predicted | Observed correct (CI) |",
+        "|---|---|---|---|",
+    ]
+    for b in e.calibration.to_dict("records"):
+        if not b.get("n"):
+            lines.append(f"| {b['bin']} | 0 | n/a | n/a |")
+            continue
+        lines.append(
+            f"| {b['bin']} | {b['n']} | {pct(b['mean_probability'], 1)} | "
+            f"{pct(b['observed_correct'], 1)} ({ci(b['observed_ci_low'], b['observed_ci_high'])}) |"
+        )
+    lines += [
+        "",
+        "### Development split of the SYNTHETIC list (seen during development; not a clean test)",
+        "",
+        "The main list's non-training rows. An earlier matcher was scored on them, and the "
+        "short-ticker rule was tuned on them. Shown for continuity only.",
+        "",
+        *prf_lines([*d.by_class.to_dict("records"), d.overall]),
+        "",
+        *policy_lines(d.policy_table),
+        "",
+        *universe_lines(),
+        f"Entities folded into one company because they share a Wikidata item: "
+        f"{ev.twins['entities_folded']} entities in {ev.twins['groups']} groups.",
+        "",
+        "### Slots per entity linked from the SYNTHETIC 200-row list (facts are real)",
+        "",
+        "| Slot | Filled | Known none | Missing | Stale (of covered) |",
+        "|---|---|---|---|---|",
+    ]
+    for s in SLOTS:
+        sel = slots[slots["slot"] == s]
+        lines.append(
+            f"| {s} | {int((sel['status'] == 'filled').sum())} | "
+            f"{int((sel['status'] == 'known_none').sum())} | {int((sel['status'] == 'missing').sum())} | "  # noqa: E501
+            f"{int((sel['fresh'] == False).sum())} |"  # noqa: E712
+        )
+    et = ev.evaluation_territory
+    lines += [
+        "",
+        f"Slot counts are per linked entity ({slots['entity_id'].nunique()} entities), as of "
+        f"{AS_OF.strftime('%Y-%m-%d %H:%M UTC')}.",
+        "",
+        "### Roll-up on the SYNTHETIC evaluation list",
+        "",
+        f"{et['rows']} rows, {et['distinct_buying_entities']} distinct buying entities "
+        f"(true count: {et['true_distinct_buying_entities']}). Resolved rows whose buying entity "
+        f"is the true one: {et['resolved_rows_with_right_buying_entity']} of "
+        f"{et['resolved_rows']}. Resolved buying entities with no annual financials in the "
+        f"sources this tool reads: {et['buying_entities_without_annual_financials']} of "
+        f"{et['resolved_buying_entities']}.",
         "",
     ]
     return "\n".join(lines)
@@ -335,12 +516,16 @@ def header(sha: str, now: dt.datetime) -> str:
             "Generated by `make results`. Do not edit by hand.",
             "",
             f"- git SHA (code the numbers were computed from): `{sha}`",
-            f"- seed: {SEED}",
+            f"- seed: {SEED} (main list and fitting); evaluation list seed: {EVALUATION_SEED}",
             f"- generated (UTC): {now.strftime('%Y-%m-%dT%H:%M:%SZ')}",
             f"- command: `{COMMAND}`",
             f"- tools: python {platform.python_version()}, {tools}",
             "- model ids: none (no language model is called)",
             f"- as-of instant for scoring: {AS_OF.strftime('%Y-%m-%dT%H:%M:%SZ')}",
+            "",
+            "All accuracy results are computed on SYNTHETIC lists whose labels are known by "
+            "construction, not hand-annotated. The identity records and facts are real public "
+            "records.",
             "",
         ]
     )
@@ -360,6 +545,11 @@ def results_sha(text: str) -> str:
     return m.group(1) if m else "unknown"
 
 
+def results_generated(text: str) -> str:
+    m = re.search(r"generated \(UTC\): (\S+)", text)
+    return m.group(1) if m else "unknown"
+
+
 def write(run_pipeline: bool = True) -> None:
     from territory.report.render import write_site
 
@@ -372,7 +562,8 @@ def write(run_pipeline: bool = True) -> None:
     ev = evaluate()
     block = results_block(ev)
     now = dt.datetime.now(dt.UTC)
-    (REPO / "RESULTS.md").write_text(header(sha, now) + "\n" + wrap(block) + "\n", "utf-8")
+    text = header(sha, now) + "\n" + wrap(block) + "\n\n" + appendix(ev)
+    (REPO / "RESULTS.md").write_text(text, "utf-8")
     readme = REPO / "README.md"
     text = readme.read_text("utf-8")
     if extract(text) is None:
@@ -381,7 +572,7 @@ def write(run_pipeline: bool = True) -> None:
         re.escape(START) + r"\n.*?" + re.escape(END), lambda _: wrap(block), text, flags=re.S
     )
     readme.write_text(new, "utf-8")
-    write_site(ev, sha)
+    write_site(ev, sha, now.strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
 def main() -> int:

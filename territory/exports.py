@@ -1,10 +1,12 @@
 """Exports for other tools and for the data team.
 
 - exports/thin_coverage_accounts.jsonl: the cross-repo contract. One JSON object per account
-  whose coverage is at most THIN_COVERAGE or whose badge withholds facts. Fields: raw_name,
-  resolved_id_type (cik, lei, qid, none), resolved_id (or null), coverage, freshness,
-  confidence, missing_slots, badge, is_synthetic. Schema:
-  exports/thin_coverage_accounts.schema.json.
+  whose coverage is at most THIN_COVERAGE (ASSUMPTION, territory/config.py) or whose badge
+  withholds facts. Fields: raw_name, resolved_id_type (cik, lei, qid, none), resolved_id (or
+  null), coverage, freshness, confidence, missing_slots, badge, is_synthetic. Schema:
+  exports/thin_coverage_accounts.schema.json. The cross-repo contract fixes the file name, so
+  it does not carry SYNTHETIC; every row from this repository's list is SYNTHETIC and says so
+  in is_synthetic.
 - exports/collect_next_backlog_SYNTHETIC.csv: the ranked collect-next backlog.
 - data/SYNTHETIC/human_audit_TEMPLATE_SYNTHETIC.csv: a seeded sample of links for a person
   to check. The verdict columns are empty: PENDING HUMAN LABELS. Nothing fills them in code.
@@ -18,7 +20,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from territory.config import EXPORTS, SEED, SYNTH
+from territory.config import EXPORTS, SEED, SYNTH, THIN_COVERAGE
 from territory.frames import nonempty
 from territory.scores.policy import NOT_FOUND, VERIFY
 
@@ -43,12 +45,16 @@ AUDIT_COLUMNS = [
     "label_status",
     "is_synthetic",
 ]
-THIN_COVERAGE = 0.6
 
 THIN_SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "thin_coverage_accounts.schema.json",
     "title": "Thin-coverage account (territory-health export)",
+    "description": (
+        "One account whose coverage is thin or whose badge withholds facts. Rows produced from "
+        "the repository's SYNTHETIC territory list carry is_synthetic=true; the file name is "
+        "fixed by the cross-repo contract."
+    ),
     "type": "object",
     "additionalProperties": False,
     "required": [
@@ -123,7 +129,7 @@ def thin_coverage_rows(accounts: pd.DataFrame, uni: pd.DataFrame) -> list[dict]:
                 "confidence": _num(a["confidence"]),
                 "missing_slots": json.loads(a["missing_slots"]),
                 "badge": a["badge"],
-                "is_synthetic": True,
+                "is_synthetic": str(a.get("is_synthetic", True)) == "True",
             }
         )
     return rows

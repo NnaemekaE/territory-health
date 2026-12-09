@@ -6,7 +6,8 @@ Two states side by side:
   badges, the inherited facts with their sources and dates.
 
 `python -m territory.card "Caterpilar Inc" --country US` resolves any typed name offline with
-the trained model and the committed policy, and prints the card as JSON.
+the trained model and the committed policy (the same path as `territory.apply`), and prints
+the card as JSON.
 """
 
 from __future__ import annotations
@@ -19,17 +20,8 @@ from typing import Any
 
 import pandas as pd
 
-from territory.config import AS_OF, DERIVED
-from territory.pipeline import MODEL_FILE, POLICY_FILE, top_candidates
-from territory.resolve.keys import hard_key_links
-from territory.resolve.prepare import messy_features, universe_records
-from territory.resolve.splink_model import BLOCKING_RULE_NAMES, load_model, predict
-from territory.scores.confidence import confidence
-from territory.scores.coverage import coverage
-from territory.scores.freshness import add_freshness, freshness
-from territory.scores.policy import HIGH, INSTRUCTIONS, MEDIUM, NOT_FOUND, Policy, badge
-from territory.scores.slots import load_public_facts, slot_table
-from territory.universe.unify import load_universe
+from territory.pipeline import slots_csv
+from territory.scores.policy import HIGH, INSTRUCTIONS, MEDIUM, NOT_FOUND
 
 SHOW_FACTS = (HIGH, MEDIUM)
 
@@ -47,11 +39,14 @@ def _f(x: Any) -> float | None:
 def card_from_account(acc: dict[str, Any], slots: pd.DataFrame, ents: dict[str, dict]) -> dict:
     typed = {
         k: (acc.get(k) if isinstance(acc.get(k), str) else "")
-        for k in ("account_name", "website", "city", "country")
+        for k in ("account_name", "website", "city", "country", "lei")
     }
     empty = {
         "title": typed["account_name"],
-        "note": "Record starts empty: no identifiers, no facts, no badge.",
+        "note": (
+            "Today the record holds only what was typed: no company identifier, no linked "
+            "facts, and no signal of how far to trust it."
+        ),
     }
     b = acc["badge"]
     eid = acc.get("pred_entity_id") if isinstance(acc.get("pred_entity_id"), str) else None
@@ -68,6 +63,7 @@ def card_from_account(acc: dict[str, Any], slots: pd.DataFrame, ents: dict[str, 
             "confidence": _f(acc.get("confidence")),
             "candidate": e["name"] if e else None,
         },
+        "why": acc.get("badge_reason") if isinstance(acc.get("badge_reason"), str) else "",
     }
     if b in SHOW_FACTS and e is not None:
         ids = {k.upper(): e[k] for k in ("cik", "lei", "qid") if e.get(k)}
@@ -100,9 +96,10 @@ def card_from_account(acc: dict[str, Any], slots: pd.DataFrame, ents: dict[str, 
 def resolve_one(
     name: str, website: str = "", country: str = "", city: str = "", lei: str = ""
 ) -> dict:
-    uni = load_universe()
-    pol_doc = json.loads((DERIVED / POLICY_FILE).read_text("utf-8"))
-    model = load_model(DERIVED / MODEL_FILE)
+    """Resolve one typed name through the same path as a whole list (`territory.apply`)."""
+    from territory.apply import load_fitted, score
+
+    fitted = load_fitted()
     messy = pd.DataFrame(
         [
             {
@@ -112,51 +109,15 @@ def resolve_one(
                 "city": city,
                 "country": country,
                 "lei": lei,
+                "is_synthetic": False,
             }
         ]
     )
-    left = messy_features(messy)
-    hk = hard_key_links(left, uni)
-    tau = pol_doc["threshold"]["threshold"]
-    if len(hk):
-        path = hk["key_path"].iloc[0]
-        eid, prob = hk["entity_id"].iloc[0], pol_doc["key_paths"][path]["probability"]
-    else:
-        right = universe_records(uni)
-        cands = top_candidates(predict(left, right, model), right, k=1)
-        if len(cands):
-            top = cands.iloc[0]
-            eid, prob = top["entity_id"], float(top["link_probability"])
-            path = f"splink: {BLOCKING_RULE_NAMES[int(top['match_key'])]}"
-        else:
-            eid, prob, path = None, None, "none: no candidate in any block"
-    ents = {r["entity_id"]: r for r in uni.to_dict("records")}
-    accepted = eid is not None and prob is not None and prob >= tau
-    conf, _ = confidence(prob, ents.get(eid) if eid else None, via_parent=False)
-    pol = Policy(**pol_doc["policy"])
-    b = badge(conf, accepted, prob, pol)
-    slots = pd.DataFrame()
-    cov = fr = None
-    if accepted:
-        pf = load_public_facts(uni, AS_OF)
-        slots = add_freshness(slot_table([eid], pf), uni, AS_OF)
-        cov = float(coverage(slots).get(eid, 0.0))
-        f = freshness(slots).get(eid)
-        fr = None if f is None or pd.isna(f) else float(f)
-        for col in ("known_at",):
-            slots[col] = slots[col].map(lambda v: "" if v is None or pd.isna(v) else str(v))
-    acc = {
-        "row_id": "NEW",
-        **messy.iloc[0].to_dict(),
-        "badge": b,
-        "pred_entity_id": eid,
-        "probability": prob,
-        "key_path": path,
-        "coverage": cov,
-        "freshness": fr,
-        "confidence": conf,
-    }
-    return card_from_account(acc, slots, ents)
+    accounts, slots = score(messy, None, fitted)
+    if len(slots):
+        slots = slots_csv(slots)
+    ents = {r["entity_id"]: r for r in fitted.uni.to_dict("records")}
+    return card_from_account(accounts.iloc[0].to_dict(), slots, ents)
 
 
 def main(argv: list[str] | None = None) -> int:

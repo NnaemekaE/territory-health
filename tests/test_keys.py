@@ -122,3 +122,51 @@ def test_key_path_probability_uses_training_rows_only() -> None:
     p = key_path_probabilities(links, labels)["hard:domain"]
     assert (p["correct"], p["n"]) == (2, 3)
     assert abs(p["probability"] - 3 / 5) < 1e-12
+
+
+def _uni_full() -> pd.DataFrame:
+    """Two Wikidata twins (one company, two CIKs) and a company with a two-letter ticker."""
+    rows = [
+        ("cik:10", "Q1", True, ["sec_tickers"], "twin.com", ["TWN"], "Springfield"),
+        ("cik:11", "Q1", False, ["wikidata"], "twin.com", [], "Springfield"),
+        ("cik:20", "Q2", True, ["sec_tickers"], "oi.com", ["OI"], "Perrysburg"),
+    ]
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": e,
+                "qid": q,
+                "in_sec_pool": pool,
+                "sources": json.dumps(src),
+                "lei": "",
+                "website_domains": json.dumps([d]),
+                "tickers": json.dumps(t),
+                "city": c,
+            }
+            for e, q, pool, src, d, t, c in rows
+        ]
+    )
+
+
+def test_a_website_shared_by_wikidata_twins_is_not_ambiguous() -> None:
+    left = pd.DataFrame([{"row_id": "r1", "lei": None, "domain": "twin.com", "ticker": None}])
+    links = hard_key_links(left, _uni_full())
+    assert links.iloc[0]["entity_id"] == "cik:10"  # the canonical twin: in the SEC pool
+
+
+def test_short_ticker_needs_a_second_field_that_agrees() -> None:
+    left = pd.DataFrame(
+        [
+            # "OI" typed as initials of an Atlanta company: no agreement, left to the matcher.
+            {"row_id": "r1", "lei": None, "domain": None, "ticker": "OI", "city": "atlanta"},
+            {"row_id": "r2", "lei": None, "domain": None, "ticker": "OI", "city": None},
+            # The ticker holder's city agrees: a hard key.
+            {"row_id": "r3", "lei": None, "domain": None, "ticker": "OI", "city": "perrysburg"},
+            # A three-letter ticker needs nothing else.
+            {"row_id": "r4", "lei": None, "domain": None, "ticker": "TWN", "city": None},
+        ]
+    )
+    links = hard_key_links(left, _uni_full()).set_index("row_id")
+    assert "r1" not in links.index and "r2" not in links.index
+    assert links.loc["r3", "entity_id"] == "cik:20"
+    assert links.loc["r4", "key_path"] == "hard:ticker"

@@ -23,7 +23,8 @@ def test_facts_only_for_high_and_medium() -> None:
     for a in acc.to_dict("records"):
         card = card_from_account(a, slots, ents)
         assert card["empty"]["title"] == a["account_name"]
-        assert "starts empty" in card["empty"]["note"]
+        assert "only what was typed" in card["empty"]["note"]
+        assert set(card["typed"]) == {"account_name", "website", "city", "country", "lei"}
         facts = card["resolved"].get("facts") or []
         if a["badge"] in ("High", "Medium"):
             assert card["resolved"]["state"] == "resolved"
@@ -38,3 +39,17 @@ def test_resolve_one_is_deterministic() -> None:
     b = resolve_one(name, country="US")
     assert a == b
     assert a["resolved"]["badge"] in ("High", "Medium", "Verify before quoting", "No public match")
+
+
+def test_card_and_list_share_one_scoring_path() -> None:
+    """A typed row resolved alone gets the badge and link it got inside the list."""
+    acc, _, _ = _inputs()
+
+    def text(v) -> str:
+        return v if isinstance(v, str) else ""
+
+    for a in acc.sort_values("row_id").head(8).to_dict("records"):
+        typed = (text(a["website"]), text(a["country"]), text(a["city"]), text(a["lei"]))
+        card = resolve_one(a["account_name"], *typed)
+        assert card["resolved"]["badge"] == a["badge"], a["row_id"]
+        assert card["resolved"]["ops"]["key_path"] == a["key_path"], a["row_id"]

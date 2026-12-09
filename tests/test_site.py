@@ -6,7 +6,7 @@ import re
 
 from territory.evaluate.evaluate import evaluate
 from territory.report.render import TABLE_ROWS, render
-from territory.results import results_sha
+from territory.results import results_generated, results_sha
 
 from repo_files import REPO
 
@@ -14,8 +14,9 @@ SITE = REPO / "site" / "index.html"
 
 
 def test_site_rerenders_identically() -> None:
-    sha = results_sha((REPO / "RESULTS.md").read_text("utf-8"))
-    assert render(evaluate(), sha) == SITE.read_text("utf-8")
+    text = (REPO / "RESULTS.md").read_text("utf-8")
+    html = render(evaluate(), results_sha(text), results_generated(text))
+    assert html == SITE.read_text("utf-8")
 
 
 def test_site_is_offline_and_labeled() -> None:

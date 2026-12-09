@@ -1,4 +1,4 @@
-"""Confidence policy: cutoffs fit on training rows, badges, held-out report."""
+"""Confidence policy: cutoffs fit on training rows, badges, interval-based verdicts."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from territory.scores.policy import (
     badge,
     evaluate_policy,
     fit_policy,
+    n_to_confirm,
+    verdict,
 )
 
 
@@ -26,6 +28,7 @@ def test_fit_policy_finds_lowest_cutoffs_meeting_targets() -> None:
     assert pol.high_cutoff == 0.99  # 0.9 and above: 28/30 = 0.933 < 0.95
     assert pol.medium_cutoff == 0.9  # 0.7 and above: 31/40 = 0.775 < 0.80
     assert pol.medium_cutoff <= pol.high_cutoff
+    assert (pol.high_set_by, pol.medium_set_by) == ("training precision", "training precision")
 
 
 def test_fit_policy_without_any_qualifying_cutoff() -> None:
@@ -39,6 +42,13 @@ def test_fit_policy_never_promises_more_than_the_confidence() -> None:
     train = pd.DataFrame({"confidence": [0.4] * 30, "correct": True, "accepted": True})
     pol = fit_policy(train, merge_threshold=0.3)
     assert pol.high_cutoff == 0.95 and pol.medium_cutoff == 0.80
+    assert (pol.high_set_by, pol.medium_set_by) == ("target", "target")
+
+
+def test_a_cutoff_held_at_the_merge_threshold_says_so() -> None:
+    train = pd.DataFrame({"confidence": [0.9] * 30, "correct": True, "accepted": True})
+    pol = fit_policy(train, merge_threshold=0.85)
+    assert pol.medium_cutoff == 0.85 and pol.medium_set_by == "merge threshold"
 
 
 def test_badges() -> None:
@@ -67,6 +77,16 @@ def test_evaluate_policy_reports_every_badge() -> None:
     )
     t = evaluate_policy(held, pol).set_index("badge")
     assert list(t.index) == [HIGH, MEDIUM, VERIFY, NOT_FOUND]
-    assert t.loc[HIGH, "precision"] == 0.5 and t.loc[HIGH, "meets_target"] is False
-    assert t.loc[MEDIUM, "meets_target"] is True
+    assert t.loc[HIGH, "precision"] == 0.5 and t.loc[HIGH, "verdict"] == "below target"
+    # One right Medium account: 100%, but the interval spans the target.
+    assert t.loc[MEDIUM, "verdict"] == "not confirmed"
+    assert t.loc[MEDIUM, "n_to_confirm"] == 16
     assert bool(t.loc[VERIFY, "facts_shown"]) is False
+
+
+def test_verdicts_read_the_interval_not_the_point_estimate() -> None:
+    assert verdict(0, 0, 0.95) is None
+    assert verdict(68, 68, 0.95) == "not confirmed"  # 100% observed, lower bound 0.947
+    assert verdict(73, 73, 0.95) == "confirmed"
+    assert verdict(5, 10, 0.95) == "below target"
+    assert (n_to_confirm(0.95), n_to_confirm(0.80)) == (73, 16)

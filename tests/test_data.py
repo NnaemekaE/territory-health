@@ -7,21 +7,37 @@ import json
 
 import pandas as pd
 
-from territory.config import DIFFICULTY_CLASSES, PUBLIC, ROWS_PER_CLASS, SEED, SYNTH
+from territory.config import (
+    DIFFICULTY_CLASSES,
+    EVALUATION_ROWS_PER_CLASS,
+    PUBLIC,
+    ROWS_PER_CLASS,
+    SEED,
+    SYNTH,
+)
+from territory.frames import objectify
 from territory.messy.generate import (
+    DEVELOPMENT,
+    EVAL_LABELS_FILE,
+    EVAL_MESSY_FILE,
+    EVALUATION,
     LABEL_ORIGIN,
     LABELS_FILE,
     MESSY_COLUMNS,
     MESSY_FILE,
     PRIORITY_FILE,
+    TRAIN,
     generate,
+    generate_evaluation,
+    load_evaluation_labels,
+    load_evaluation_messy,
     load_labels,
     load_messy,
     recent_annual_filers,
 )
 from territory.text import is_blocked_name
 from territory.universe.build import NO_MATCH_FILE
-from territory.universe.unify import load_universe
+from territory.universe.unify import build_universe, load_public, load_universe
 
 
 def test_messy_list_shape() -> None:
@@ -39,7 +55,7 @@ def test_labels_by_construction() -> None:
     counts = labels["difficulty_class"].value_counts().to_dict()
     assert counts == {c: ROWS_PER_CLASS for c in DIFFICULTY_CLASSES}
     assert (labels["label_origin"] == LABEL_ORIGIN).all()
-    assert set(labels["split"]) == {"train", "heldout"}
+    assert set(labels["split"]) == {TRAIN, DEVELOPMENT}
     uni_ids = set(load_universe()["entity_id"])
     matchable = labels[labels["difficulty_class"] != "no_public_match"]
     assert matchable["true_entity_id"].isin(uni_ids).all()
@@ -62,7 +78,7 @@ def test_pairs_point_at_rows_in_the_list() -> None:
 
 
 def test_no_blocked_names_anywhere_in_the_data() -> None:
-    messy = load_messy()
+    messy = pd.concat([load_messy(), load_evaluation_messy()])
     uni = load_universe()
     for name in list(messy["account_name"]) + list(uni["name"]):
         assert not is_blocked_name(name), name
@@ -73,9 +89,41 @@ def test_no_blocked_names_anywhere_in_the_data() -> None:
 def test_generator_reproduces_the_committed_files() -> None:
     uni = load_universe()
     no_match = pd.read_csv(SYNTH / NO_MATCH_FILE, dtype=str, keep_default_na=False)
-    messy, labels, priority = generate(uni, recent_annual_filers(), no_match, SEED)
+    active = recent_annual_filers()
+    messy, labels, priority = generate(uni, active, no_match, SEED)
     for df, name in ((messy, MESSY_FILE), (labels, LABELS_FILE), (priority, PRIORITY_FILE)):
         assert df.to_csv(index=False) == (SYNTH / name).read_text("utf-8"), name
+    ev_messy, ev_labels = generate_evaluation(uni, active, no_match, messy, labels)
+    for df, name in ((ev_messy, EVAL_MESSY_FILE), (ev_labels, EVAL_LABELS_FILE)):
+        assert df.to_csv(index=False) == (SYNTH / name).read_text("utf-8"), name
+
+
+def test_evaluation_list_shape_and_labels() -> None:
+    messy, labels = load_evaluation_messy(), load_evaluation_labels()
+    assert list(messy.columns) == MESSY_COLUMNS
+    assert set(messy["row_id"]) == set(labels["row_id"])
+    assert messy["row_id"].str.startswith("E").all() and messy["row_id"].is_unique
+    assert (messy["is_synthetic"] == "True").all()
+    assert set(labels["split"]) == {EVALUATION}
+    assert (labels["label_origin"] == LABEL_ORIGIN).all()
+    counts = labels["difficulty_class"].value_counts()
+    assert set(counts.index) == set(DIFFICULTY_CLASSES)
+    assert (counts <= EVALUATION_ROWS_PER_CLASS).all() and counts.sum() >= 100
+
+
+def test_evaluation_list_shares_no_company_with_the_main_list() -> None:
+    uni = load_universe()
+    qid = dict(zip(uni["entity_id"], uni["qid"].fillna(""), strict=True))
+    main, ev = load_labels(), load_evaluation_labels()
+
+    def companies(lab: pd.DataFrame) -> set[str]:
+        ids = set(lab["true_entity_id"]) | set(lab["true_buying_entity_id"])
+        ids.discard("")
+        return ids | {qid[i] for i in ids if qid.get(i)}
+
+    assert not companies(main) & companies(ev)
+    main_names = set(load_messy()["account_name"].str.casefold())
+    assert not main_names & set(load_evaluation_messy()["account_name"].str.casefold())
 
 
 def test_manifest_hashes_match_public_files() -> None:
@@ -94,3 +142,14 @@ def test_universe_ids_are_well_formed() -> None:
     assert uni["entity_id"].str.match(r"^(cik:\d{10}|lei:[0-9A-Z]{20}|qid:Q\d+)$").all()
     self_parent = uni["ultimate_parent_entity_id"] == uni["entity_id"]
     assert not self_parent.any()
+
+
+def test_committed_universe_is_what_unify_builds_from_the_public_tables() -> None:
+    """data/public/universe.parquet is derived; a stale copy (unify changed, file not rebuilt)
+    would score against the wrong candidates. Rebuild it in memory and compare."""
+    import io
+
+    buf = io.BytesIO()
+    build_universe(load_public()).to_parquet(buf, index=False, compression="zstd")
+    fresh = objectify(pd.read_parquet(io.BytesIO(buf.getvalue())))
+    pd.testing.assert_frame_equal(fresh, load_universe())

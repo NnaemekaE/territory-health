@@ -1,7 +1,7 @@
 """The confidence policy: one badge and one instruction per account for the seller.
 
-Cutoffs are set on out-of-fold scores of the training split and checked on the held-out
-split:
+Cutoffs are set on out-of-fold scores of the training split and checked on the evaluation
+list:
 - High: an accepted link with confidence at or above TARGET_PRECISION_HIGH and at or above
   the lowest cutoff whose training precision is at least TARGET_PRECISION_HIGH (with at
   least MIN_N accepted rows above it).
@@ -12,9 +12,11 @@ split:
   threshold but at or above NOT_FOUND_FLOOR.
 - When the best candidate is below NOT_FOUND_FLOOR, the record starts empty.
 
-The held-out split then reports the observed precision of each badge with a Wilson interval,
-and whether it meets its target. A badge that misses its target on held-out data is reported
-as failing, not adjusted after the fact.
+The evaluation list then reports the observed precision of each badge with a Wilson interval.
+The verdict is read from the interval, not the point estimate: "confirmed" when the lower
+bound reaches the target, "below target" when the upper bound is under it, and "not
+confirmed" when the interval spans the target (too few accounts to tell). A badge that misses
+its target is reported as missing, not adjusted after the fact.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from territory.config import TARGET_PRECISION_HIGH, TARGET_PRECISION_MEDIUM
+from territory.config import NOT_FOUND_FLOOR, TARGET_PRECISION_HIGH, TARGET_PRECISION_MEDIUM
 from territory.evaluate.metrics import wilson
 
 HIGH, MEDIUM, VERIFY, NOT_FOUND = "High", "Medium", "Verify before quoting", "No public match"
@@ -35,7 +37,6 @@ INSTRUCTIONS = {
     VERIFY: "Verify before quoting. The match is uncertain, so no facts are shown.",
     NOT_FOUND: "No public record found. The record starts empty; ask discovery questions.",
 }
-NOT_FOUND_FLOOR = 0.5  # ASSUMPTION
 MIN_N = 5
 
 
@@ -46,6 +47,11 @@ class Policy:
     merge_threshold: float
     target_high: float
     target_medium: float
+    # Which term set each cutoff: "target" (training precision was high enough at every level,
+    # so the data did not move it), "merge threshold" (no link below it is shown), or
+    # "training precision".
+    high_set_by: str = "target"
+    medium_set_by: str = "target"
 
 
 def _lowest_cutoff(df: pd.DataFrame, target: float, floor: float) -> float:
@@ -69,13 +75,47 @@ def fit_policy(train: pd.DataFrame, merge_threshold: float) -> Policy:
     and (b) the target itself. So a link the model rates at 0.70 is never High or Medium, even
     when every training link above 0.70 happened to be right."""
     shown = train[train["accepted"]]
-    medium = max(
-        _lowest_cutoff(shown, TARGET_PRECISION_MEDIUM, merge_threshold), TARGET_PRECISION_MEDIUM
-    )
-    high = max(_lowest_cutoff(shown, TARGET_PRECISION_HIGH, merge_threshold), TARGET_PRECISION_HIGH)
+    data_medium = _lowest_cutoff(shown, TARGET_PRECISION_MEDIUM, merge_threshold)
+    data_high = _lowest_cutoff(shown, TARGET_PRECISION_HIGH, merge_threshold)
+    medium = max(data_medium, TARGET_PRECISION_MEDIUM)
+    high = max(data_high, TARGET_PRECISION_HIGH)
     if medium == math.inf:
         medium = high
-    return Policy(high, medium, merge_threshold, TARGET_PRECISION_HIGH, TARGET_PRECISION_MEDIUM)
+
+    def set_by(data: float, target: float) -> str:
+        if target >= data:
+            return "target"
+        return "merge threshold" if data == merge_threshold else "training precision"
+
+    return Policy(
+        high,
+        medium,
+        merge_threshold,
+        TARGET_PRECISION_HIGH,
+        TARGET_PRECISION_MEDIUM,
+        set_by(data_high, TARGET_PRECISION_HIGH),
+        set_by(data_medium, TARGET_PRECISION_MEDIUM),
+    )
+
+
+def verdict(k: int, n: int, target: float) -> str | None:
+    """Read the target from the Wilson interval, not the point estimate."""
+    if n == 0:
+        return None
+    lo, hi = wilson(k, n)
+    if lo >= target:
+        return "confirmed"
+    if hi < target:
+        return "below target"
+    return "not confirmed"
+
+
+def n_to_confirm(target: float) -> int:
+    """Accounts needed, all of them right, before the Wilson lower bound reaches the target."""
+    n = 1
+    while wilson(n, n)[0] < target:
+        n += 1
+    return n
 
 
 def badge(confidence: float, accepted: bool, top_probability: float | None, policy: Policy) -> str:
@@ -92,11 +132,11 @@ def badge(confidence: float, accepted: bool, top_probability: float | None, poli
     return NOT_FOUND
 
 
-def evaluate_policy(heldout: pd.DataFrame, policy: Policy) -> pd.DataFrame:
-    """heldout: badge, correct (link shown and right), has_truth. One row per badge."""
+def evaluate_policy(scored: pd.DataFrame, policy: Policy) -> pd.DataFrame:
+    """scored: badge, correct (link shown and right), has_truth. One row per badge."""
     rows = []
     for b in BADGES:
-        sel = heldout[heldout["badge"] == b]
+        sel = scored[scored["badge"] == b]
         n = len(sel)
         if b in (HIGH, MEDIUM):
             k = int(sel["correct"].sum())
@@ -112,7 +152,8 @@ def evaluate_policy(heldout: pd.DataFrame, policy: Policy) -> pd.DataFrame:
                     "ci_low": lo,
                     "ci_high": hi,
                     "target": target,
-                    "meets_target": (k / n >= target) if n else None,
+                    "verdict": verdict(k, n, target),
+                    "n_to_confirm": n_to_confirm(target),
                     "true_match_existed": int(sel["has_truth"].sum()),
                 }
             )
@@ -127,7 +168,8 @@ def evaluate_policy(heldout: pd.DataFrame, policy: Policy) -> pd.DataFrame:
                     "ci_low": math.nan,
                     "ci_high": math.nan,
                     "target": None,
-                    "meets_target": None,
+                    "verdict": None,
+                    "n_to_confirm": None,
                     "true_match_existed": int(sel["has_truth"].sum()),
                 }
             )

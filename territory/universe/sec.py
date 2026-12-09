@@ -4,11 +4,12 @@ All requests go through asofkit's EdgarClient: a declared User-Agent (SEC_USER_A
 generic default with no personal contact), 2 requests per second per process, a gitignored
 disk cache under cache/sec, and SEC hosts only.
 
-The SEC ticker file (`https://www.sec.gov/files/company_tickers.json`) is requested once. With
-the generic User-Agent, www.sec.gov answers 403, so the candidate CIK list comes from Wikidata
-(P5531) and every ticker, name, and address comes from the data.sec.gov submissions JSON
-instead (docs/VERIFICATION.md). Setting SEC_USER_AGENT to your own name and contact lets the
-ticker file load; its tickers are then merged in.
+The SEC ticker file (`https://www.sec.gov/files/company_tickers.json`) is requested once. It
+may be refused (403) with the generic User-Agent. The build handles both outcomes and records
+which one happened in data/public/MANIFEST.json (the committed build loaded it: "ok"). When it
+is refused, the candidate CIK list comes from Wikidata (P5531) and every ticker, name, and
+address comes from the data.sec.gov submissions JSON instead (docs/VERIFICATION.md). Setting
+SEC_USER_AGENT to your own name and contact makes a refusal less likely.
 """
 
 from __future__ import annotations

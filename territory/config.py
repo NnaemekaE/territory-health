@@ -55,7 +55,11 @@ DIFFICULTY_CLASSES = (
     "duplicate_or_parent_child",
     "no_public_match",
 )
-TRAIN_SHARE = 0.5  # half the rows fit the model and choose cutoffs; half are held out
+TRAIN_SHARE = 0.5  # half the rows fit the model and choose cutoffs; half are development rows
+# The evaluation list: a second list from the same generator with a new seed, sharing no
+# company with the main list. It is drawn after every design decision and used for none.
+EVALUATION_SEED = 20261209
+EVALUATION_ROWS_PER_CLASS = 15  # the 15 fabricated no-match names the main list left unused
 
 # Fellegi-Sunter m and u probabilities: pseudo-count added to every comparison level before
 # dividing, so a level no labelled pair fell into (for example a country mismatch among true
@@ -82,12 +86,31 @@ SOURCE_TIER = {
     "wikidata": 0.85,  # community-maintained identifiers
 }
 
-# Freshness expectations by slot. SEC deadlines are MEASURED facts from the SEC form
+# Freshness expectations by slot. SEC deadlines are sourced facts from the SEC form
 # instructions (docs/VERIFICATION.md); the refresh windows are ASSUMPTIONS.
 TENK_DEADLINE_DAYS = {"large_accelerated": 60, "accelerated": 75, "other": 90}
+TWENTYF_DEADLINE_DAYS = 120  # Form 20-F: within four months of fiscal year end
 EVENT_SNAPSHOT_MAX_AGE_DAYS = 7  # 8-K items are due within 4 business days
 IDENTITY_SNAPSHOT_MAX_AGE_DAYS = 30
 LEADERSHIP_WINDOW_DAYS = 365
 EVENT_WINDOW_DAYS = 90
 
 SLOTS = ("identity", "annual_financials", "leadership_12m", "event_90d", "hierarchy")
+
+# Collect-next ranking (ASSUMPTION): within one account priority, gaps in heavier slots come
+# first.
+SLOT_WEIGHT = {
+    "identity": 5,
+    "annual_financials": 4,
+    "hierarchy": 3,
+    "leadership_12m": 2,
+    "event_90d": 1,
+}
+# Thin-coverage export (ASSUMPTION): an account is thin at or below this coverage, or when its
+# badge withholds facts.
+THIN_COVERAGE = 0.6
+# The new-opportunity card and the badge floor: a best candidate below this probability means
+# the record starts empty (ASSUMPTION).
+NOT_FOUND_FLOOR = 0.5
+# An account priority for lists that carry none (ASSUMPTION): every account counts the same.
+DEFAULT_PRIORITY = 1

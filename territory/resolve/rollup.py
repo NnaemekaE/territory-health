@@ -1,9 +1,10 @@
 """Roll resolved rows up to distinct buying entities. A view, never a merge.
 
 Every original row is kept. Each resolved row gets the buying entity it belongs to: the
-GLEIF ultimate parent of the linked entity when GLEIF reports one, otherwise the linked
-entity itself. Rows that share a buying entity are flagged with the reason. Rows below the
-merge threshold are not rolled up; each counts as its own unresolved account.
+GLEIF ultimate parent of the linked entity when GLEIF reported one by the as-of instant,
+otherwise the linked entity itself. Entities on the same Wikidata item are one company
+(`territory.resolve.twins`). Rows that share a buying entity are flagged with the reason.
+Rows below the merge threshold are not rolled up; each counts as its own unresolved account.
 """
 
 from __future__ import annotations
@@ -12,7 +13,9 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from territory.config import AS_OF
 from territory.frames import nonempty
+from territory.resolve.twins import canon, canonical_map
 
 
 @dataclass(frozen=True)
@@ -39,9 +42,28 @@ def buying_entity_of(entity_id: str | None, parent_of: dict[str, str | None]) ->
     return cur
 
 
-def rollup(accounts: pd.DataFrame, uni: pd.DataFrame) -> tuple[pd.DataFrame, RollupSummary]:
-    """accounts: row_id, account_name, linked_entity_id (None when unresolved)."""
-    parent_of = dict(zip(uni["entity_id"], uni["ultimate_parent_entity_id"], strict=True))
+def parents_known_by(uni: pd.DataFrame, as_of: pd.Timestamp = AS_OF) -> dict[str, str | None]:
+    """entity_id to its ultimate parent (canonical), only when the relationship was public
+    by `as_of`."""
+    cmap = canonical_map(uni)
+    known = uni.get("hierarchy_known_at")
+    out: dict[str, str | None] = {}
+    pairs = zip(uni["entity_id"], uni["ultimate_parent_entity_id"], strict=True)
+    for i, (e, p) in enumerate(pairs):
+        k = None if known is None else known.iloc[i]
+        ok = nonempty(p) and (known is None or (pd.notna(k) and k <= as_of))
+        parent = canon(p, cmap) if ok else None
+        if parent == cmap[e]:  # a twin reported as its own parent
+            parent = None
+        out[cmap[e]] = parent or out.get(cmap[e])
+    return out
+
+
+def rollup(
+    accounts: pd.DataFrame, uni: pd.DataFrame, as_of: pd.Timestamp = AS_OF
+) -> tuple[pd.DataFrame, RollupSummary]:
+    """accounts: row_id, account_name, linked_entity_id (canonical; None when unresolved)."""
+    parent_of = parents_known_by(uni, as_of)
     name_of = dict(zip(uni["entity_id"], uni["name"], strict=True))
     out = accounts.copy()
     out["linked_entity_id"] = [nonempty(e) for e in out["linked_entity_id"]]
@@ -90,6 +112,7 @@ def rollup(accounts: pd.DataFrame, uni: pd.DataFrame) -> tuple[pd.DataFrame, Rol
 
 
 def true_distinct_buying_entities(labels: pd.DataFrame) -> int:
-    """The count the generator built in: true buying entities plus each no-match row."""
+    """The count the generator built in: true buying entities (canonical ids, so a company
+    on one Wikidata item counts once) plus each no-match row."""
     b = labels["true_buying_entity_id"]
     return int(b[b != ""].nunique() + (b == "").sum())

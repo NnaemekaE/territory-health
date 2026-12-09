@@ -5,11 +5,11 @@ name for the no-match class) and is perturbed by seeded rules. Because the gener
 which record each row came from, the labels (CIK, LEI, QID, or none, plus the true buying
 entity) are known by construction. Nobody hand-annotated them.
 
-Eight difficulty classes, 25 rows each:
+Eight difficulty classes, 25 rows each in the main list (15 each in the evaluation list):
 
 - exact_legal_name: an SEC registrant name, unchanged.
-- ticker_or_abbreviation: the SEC ticker, or the initials of the name.
-- typo: an SEC or GLEIF name with 1 or 2 character edits and a case change.
+- ticker_or_abbreviation: the SEC ticker, or the initials of the name (3 to 2).
+- typo: an SEC or GLEIF name (3 to 2) with 1 or 2 character edits and a case change.
 - subsidiary: a GLEIF child of an anchor group; case change, legal form trimmed.
 - private_with_lei: a GLEIF US entity with no SEC filer link; case change, legal form
   trimmed.
@@ -20,6 +20,17 @@ Eight difficulty classes, 25 rows each:
 
 Only real names appear, as strings; no relationship between any company and this project is
 implied. Excluded companies were removed from the universe before generation.
+
+Two lists come from this generator:
+
+- The main list (seed SEED, 25 rows per class, row ids R001...): split by buying entity into
+  `train` (fits the matcher, the threshold, and the badge cutoffs) and `development`. The
+  development rows were scored more than once while the matcher was built, so they are not
+  a clean test.
+- The evaluation list (seed EVALUATION_SEED, 15 rows per class, row ids E001...): drawn after
+  every entity, buying entity, Wikidata item, and fabricated name of the main list is
+  excluded, so no row shares a company with the main list. It is used for no decision; the
+  pipeline scores it with the committed model and never reads its labels.
 """
 
 from __future__ import annotations
@@ -35,6 +46,8 @@ import pandas as pd
 
 from territory.config import (
     DIFFICULTY_CLASSES,
+    EVALUATION_ROWS_PER_CLASS,
+    EVALUATION_SEED,
     PUBLIC,
     ROWS_PER_CLASS,
     SEED,
@@ -48,7 +61,10 @@ from territory.universe.unify import load_universe
 MESSY_FILE = "territory_messy_200_SYNTHETIC.csv"
 LABELS_FILE = "labels_SYNTHETIC.csv"
 PRIORITY_FILE = "account_priority_SYNTHETIC.csv"
+EVAL_MESSY_FILE = "evaluation_messy_SYNTHETIC.csv"
+EVAL_LABELS_FILE = "evaluation_labels_SYNTHETIC.csv"
 LABEL_ORIGIN = "known by construction, not hand-annotated"
+TRAIN, DEVELOPMENT, EVALUATION = "train", "development", "evaluation"
 
 MESSY_COLUMNS = ["row_id", "account_name", "website", "city", "country", "lei", "is_synthetic"]
 LABEL_COLUMNS = [
@@ -367,13 +383,48 @@ def buying_entity(e: dict[str, Any] | None) -> str | None:
     return e["ultimate_parent_entity_id"] or e["entity_id"]
 
 
-class Sampler:
-    """Draw entities without reuse of an entity or a buying entity across rows."""
+@dataclass(frozen=True)
+class Exclusion:
+    """What an earlier list already used: entity ids and buying entity ids (each widened to
+    every universe entity on the same Wikidata item), and fabricated names."""
 
-    def __init__(self, pools: Pools) -> None:
+    entities: frozenset[str] = frozenset()
+    buyers: frozenset[str] = frozenset()
+    no_match_names: frozenset[str] = frozenset()
+
+
+def exclusion_from(labels: pd.DataFrame, messy: pd.DataFrame, uni: pd.DataFrame) -> Exclusion:
+    """Everything the rows of an earlier list touched, so a new list shares no company."""
+    qid_of = dict(zip(uni["entity_id"], uni["qid"], strict=True))
+    by_qid: dict[str, set[str]] = {}
+    for eid, q in qid_of.items():
+        if isinstance(q, str) and q:
+            by_qid.setdefault(q, set()).add(eid)
+
+    def widen(ids: set[str]) -> frozenset[str]:
+        out = set(ids)
+        for eid in ids:
+            q = qid_of.get(eid)
+            if isinstance(q, str) and q:
+                out |= by_qid[q]
+        return frozenset(out)
+
+    ents = {e for e in labels["true_entity_id"] if e}
+    buyers = {b for b in labels["true_buying_entity_id"] if b}
+    nm = labels["difficulty_class"] == "no_public_match"
+    names = set(messy.loc[messy["row_id"].isin(labels.loc[nm, "row_id"]), "account_name"])
+    return Exclusion(widen(ents | buyers), widen(buyers | ents), frozenset(names))
+
+
+class Sampler:
+    """Draw entities without reuse of an entity or a buying entity across rows, and without
+    anything an earlier list used."""
+
+    def __init__(self, pools: Pools, exclude: Exclusion | None = None) -> None:
         self.pools = pools
-        self.used_entities: set[str] = set()
-        self.used_buyers: set[str] = set()
+        ex = exclude or Exclusion()
+        self.used_entities: set[str] = set(ex.entities)
+        self.used_buyers: set[str] = set(ex.buyers)
 
     def take(
         self,
@@ -381,7 +432,10 @@ class Sampler:
         k: int,
         rng: np.random.Generator,
         ok: Callable[[dict[str, Any]], bool] = lambda e: True,
+        allow_short: bool = False,
     ) -> list[dict[str, Any]]:
+        """k entities in seeded random order. With allow_short, fewer when the pool runs out
+        (the evaluation list, after the main list's companies are excluded)."""
         recs = frame.sort_values("entity_id").to_dict("records")
         order = rng.permutation(len(recs))
         out = []
@@ -395,7 +449,7 @@ class Sampler:
             self.used_buyers.add(b)
             if len(out) == k:
                 break
-        if len(out) < k:
+        if len(out) < k and not allow_short:
             raise ValueError(f"pool too small: wanted {k}, got {len(out)}")
         return out
 
@@ -405,11 +459,25 @@ def _city(e: dict[str, Any]) -> str:
     return crm_case(c.lower()) if c.isupper() or c.islower() else c
 
 
-def generate(uni: pd.DataFrame, active: set[str], no_match: pd.DataFrame, seed: int = SEED):
+def generate(
+    uni: pd.DataFrame,
+    active: set[str],
+    no_match: pd.DataFrame,
+    seed: int = SEED,
+    rows_per_class: int = ROWS_PER_CLASS,
+    exclude: Exclusion | None = None,
+    row_prefix: str = "R",
+    split: str | None = None,
+):
+    """The list, its labels, and an example priority. `split` None splits rows into train and
+    development by buying entity; a string puts every row in that split."""
     pools = build_pools(uni, active)
-    s = Sampler(pools)
+    s = Sampler(pools, exclude)
     drafts: list[Draft] = []
-    k = ROWS_PER_CLASS
+    k = rows_per_class
+    # Each class with two sources draws them 3 to 2 (15 and 10 of 25).
+    k3 = round(k * 3 / 5)
+    k2 = k - k3
 
     def rng_for(cls: str) -> np.random.Generator:
         return np.random.default_rng([seed, DIFFICULTY_CLASSES.index(cls)])
@@ -421,9 +489,9 @@ def generate(uni: pd.DataFrame, active: set[str], no_match: pd.DataFrame, seed: 
             Draft("exact_legal_name", e, e["name"], "sec.name", "none", _city(e), e["country"])
         )
 
-    # 2. ticker or abbreviation: 15 tickers, 10 initialisms
+    # 2. ticker or abbreviation: tickers, then initialisms (3 to 2)
     r = rng_for("ticker_or_abbreviation")
-    for e in s.take(pools.sec_active, 15, r):
+    for e in s.take(pools.sec_active, k3, r):
         tick = json.loads(e["tickers"])[0]
         drafts.append(
             Draft(
@@ -436,7 +504,7 @@ def generate(uni: pd.DataFrame, active: set[str], no_match: pd.DataFrame, seed: 
                 e["country"],
             )
         )
-    for e in s.take(pools.sec_active, 10, r, ok=lambda e: abbreviation(e["name"]) is not None):
+    for e in s.take(pools.sec_active, k2, r, ok=lambda e: abbreviation(e["name"]) is not None):
         drafts.append(
             Draft(
                 "ticker_or_abbreviation",
@@ -449,24 +517,27 @@ def generate(uni: pd.DataFrame, active: set[str], no_match: pd.DataFrame, seed: 
             )
         )
 
-    # 3. typo: 15 SEC names, 10 GLEIF names
+    # 3. typo: SEC names, then GLEIF names (3 to 2)
     r = rng_for("typo")
-    for e in s.take(pools.sec_active, 15, r):
+    for e in s.take(pools.sec_active, k3, r):
         name, how = typo(e["name"], r)
         drafts.append(Draft("typo", e, name, "sec.name", how, _city(e), e["country"]))
     gl_typo_pool = pd.concat([pools.private_us, pools.non_us])
-    for e in s.take(gl_typo_pool, 10, r):
+    for e in s.take(gl_typo_pool, k2, r):
         name, how = typo(e["name"], r)
         drafts.append(
             Draft("typo", e, name, "gleif.legal_name", how, _city(e), e["country"], lei_prob=0.05)
         )
 
-    # 4. subsidiary: children of anchors; 15 whose group parent is an SEC filer
+    # 4. subsidiary: children of anchors; 3 in 5 whose group parent is an SEC filer. The slice
+    # holds few anchor groups, so a list drawn after the main list (exclude given) may run
+    # short: the SEC-parent shortfall is drawn from the other groups, and the class keeps
+    # whatever the slice still holds.
     r = rng_for("subsidiary")
     sec_parent = pools.subsidiaries["ultimate_parent_entity_id"].str.startswith("cik:")
-    subs = s.take(pools.subsidiaries[sec_parent], 15, r) + s.take(
-        pools.subsidiaries[~sec_parent], 10, r
-    )
+    short = exclude is not None
+    subs = s.take(pools.subsidiaries[sec_parent], k3, r, allow_short=short)
+    subs += s.take(pools.subsidiaries[~sec_parent], k - len(subs), r, allow_short=short)
     sub_rows: list[Draft] = []
     for e in subs:
         name = crm_case(e["name"]) if r.random() < 0.6 else e["name"]
@@ -515,7 +586,7 @@ def generate(uni: pd.DataFrame, active: set[str], no_match: pd.DataFrame, seed: 
             Draft("non_us", e, name, "gleif.legal_name", how, _city(e), e["country"], lei_prob=0.15)
         )
 
-    # 7. duplicates (15) and parents of subsidiary rows (10)
+    # 7. duplicates and parents of subsidiary rows (3 to 2)
     r = rng_for("duplicate_or_parent_child")
     dup_sources = [
         d
@@ -525,7 +596,7 @@ def generate(uni: pd.DataFrame, active: set[str], no_match: pd.DataFrame, seed: 
     order = r.permutation(len(dup_sources))
     n_dup = 0
     for i in order:
-        if n_dup == 15:
+        if n_dup == k3:
             break
         src = dup_sources[int(i)]
         e = src.entity
@@ -547,13 +618,13 @@ def generate(uni: pd.DataFrame, active: set[str], no_match: pd.DataFrame, seed: 
             )
         )
         n_dup += 1
-    if n_dup < 15:
+    if n_dup < k3:
         raise ValueError("not enough duplicate variants")
     with_parent = [d for d in sub_rows if d.entity and d.entity["ultimate_parent_entity_id"]]
     order = r.permutation(len(with_parent))
     n_par = 0
     for i in order:
-        if n_par == 10:
+        if n_par == k2:
             break
         child = with_parent[int(i)].entity
         assert child is not None
@@ -576,12 +647,16 @@ def generate(uni: pd.DataFrame, active: set[str], no_match: pd.DataFrame, seed: 
             )
         )
         n_par += 1
-    if n_par < 10:
+    if n_par < k2:
         raise ValueError("not enough parent rows")
 
     # 8. no public match
     r = rng_for("no_public_match")
+    if exclude is not None:
+        no_match = no_match[~no_match["name"].isin(exclude.no_match_names)]
     nm = no_match.sort_values("name").reset_index(drop=True)
+    if len(nm) < k:
+        raise ValueError(f"not enough unused no-match names: wanted {k}, got {len(nm)}")
     for i in r.permutation(len(nm))[:k]:
         row = nm.iloc[int(i)]
         drafts.append(
@@ -597,7 +672,7 @@ def generate(uni: pd.DataFrame, active: set[str], no_match: pd.DataFrame, seed: 
             )
         )
 
-    return assemble(drafts, seed)
+    return assemble(drafts, seed, row_prefix, split)
 
 
 def duplicate_variant(
@@ -625,19 +700,21 @@ def duplicate_variant(
     return variants[int(rng.integers(len(variants)))]
 
 
-def assemble(drafts: list[Draft], seed: int) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def assemble(
+    drafts: list[Draft], seed: int, row_prefix: str = "R", split: str | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng([seed, 99])
     order = rng.permutation(len(drafts))
     drafts = [drafts[int(i)] for i in order]
     messy, labels = [], []
     first_row_of_entity: dict[str, str] = {}
     for n, d in enumerate(drafts, 1):
-        rid = f"R{n:03d}"
+        rid = f"{row_prefix}{n:03d}"
         e = d.entity
         if e is not None:
             first_row_of_entity.setdefault(e["entity_id"], rid)
     for n, d in enumerate(drafts, 1):
-        rid = f"R{n:03d}"
+        rid = f"{row_prefix}{n:03d}"
         e = d.entity
         website = ""
         if e is not None and d.allow_website:
@@ -682,7 +759,7 @@ def assemble(drafts: list[Draft], seed: int) -> tuple[pd.DataFrame, pd.DataFrame
         )
     messy_df = pd.DataFrame(messy, columns=MESSY_COLUMNS)
     labels_df = pd.DataFrame(labels, columns=LABEL_COLUMNS)
-    labels_df["split"] = assign_splits(labels_df, seed)
+    labels_df["split"] = assign_splits(labels_df, seed) if split is None else split
     priority = pd.DataFrame(
         {
             "row_id": messy_df["row_id"],
@@ -711,17 +788,44 @@ def assign_splits(labels: pd.DataFrame, seed: int) -> list[str]:
             break
         train.add(g)
         count += sizes[g]
-    return ["train" if g in train else "heldout" for g in group]
+    return [TRAIN if g in train else DEVELOPMENT for g in group]
+
+
+def generate_evaluation(
+    uni: pd.DataFrame,
+    active: set[str],
+    no_match: pd.DataFrame,
+    main_messy: pd.DataFrame,
+    main_labels: pd.DataFrame,
+    seed: int = EVALUATION_SEED,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The evaluation list: same generator, new seed, nothing the main list used."""
+    exclude = exclusion_from(main_labels, main_messy, uni)
+    messy, labels, _ = generate(
+        uni,
+        active,
+        no_match,
+        seed,
+        rows_per_class=EVALUATION_ROWS_PER_CLASS,
+        exclude=exclude,
+        row_prefix="E",
+        split=EVALUATION,
+    )
+    return messy, labels
 
 
 def write(seed: int = SEED) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     uni = load_universe()
     no_match = pd.read_csv(SYNTH / NO_MATCH_FILE, dtype=str, keep_default_na=False)
-    messy, labels, priority = generate(uni, recent_annual_filers(), no_match, seed)
+    active = recent_annual_filers()
+    messy, labels, priority = generate(uni, active, no_match, seed)
+    ev_messy, ev_labels = generate_evaluation(uni, active, no_match, messy, labels)
     SYNTH.mkdir(parents=True, exist_ok=True)
     messy.to_csv(SYNTH / MESSY_FILE, index=False)
     labels.to_csv(SYNTH / LABELS_FILE, index=False)
     priority.to_csv(SYNTH / PRIORITY_FILE, index=False)
+    ev_messy.to_csv(SYNTH / EVAL_MESSY_FILE, index=False)
+    ev_labels.to_csv(SYNTH / EVAL_LABELS_FILE, index=False)
     return messy, labels, priority
 
 
@@ -733,6 +837,15 @@ def load_labels() -> pd.DataFrame:
     return pd.read_csv(SYNTH / LABELS_FILE, dtype=str, keep_default_na=False)
 
 
+def load_evaluation_messy() -> pd.DataFrame:
+    return pd.read_csv(SYNTH / EVAL_MESSY_FILE, dtype=str, keep_default_na=False)
+
+
+def load_evaluation_labels() -> pd.DataFrame:
+    """Read only by territory.evaluate, never by the pipeline."""
+    return pd.read_csv(SYNTH / EVAL_LABELS_FILE, dtype=str, keep_default_na=False)
+
+
 def load_priority(path=None) -> pd.DataFrame:
     df = pd.read_csv(path or SYNTH / PRIORITY_FILE, dtype={"row_id": str})
     return df[["row_id", "account_priority"]]
@@ -741,3 +854,5 @@ def load_priority(path=None) -> pd.DataFrame:
 if __name__ == "__main__":
     m, lab, _ = write()
     print(lab.groupby(["difficulty_class", "split"]).size().unstack(fill_value=0))
+    ev = load_evaluation_labels()
+    print(ev.groupby(["difficulty_class", "split"]).size().unstack(fill_value=0))

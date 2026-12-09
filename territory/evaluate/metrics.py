@@ -1,7 +1,9 @@
 """Precision, recall, F1 by difficulty class with intervals, and calibration.
 
 - Precision and recall carry Wilson score intervals (95%).
-- F1 carries a seeded percentile bootstrap interval over rows (95%, 2,000 resamples).
+- F1 carries a seeded percentile bootstrap interval (95%, 2,000 resamples). When groups are
+  given (the true buying entity of each row), the bootstrap resamples whole groups, because
+  rows of one company (duplicates, a parent and its subsidiary) are not independent.
 - Calibration compares the top candidate's link probability with whether that candidate is
   the true entity, in fixed bins, with the Brier score and expected calibration error.
 """
@@ -15,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 Z95 = 1.959963984540054
-BINS = (0.0, 0.5, 0.8, 0.9, 0.95, 0.99, 0.999, 1.0)
+BINS = (0.0, 0.5, 0.8, 0.9, 0.95, 0.99, 1.0)
 
 
 def wilson(k: int, n: int, z: float = Z95) -> tuple[float, float]:
@@ -62,8 +64,10 @@ def _f1(matchable: int, accepted: int, correct: int) -> float:
     return 0.0 if p + r == 0 else 2 * p * r / (p + r)
 
 
-def prf(df: pd.DataFrame, seed: int, n_boot: int = 2000) -> PRF:
-    """df columns: accepted (bool), pred_entity_id, true_entity_id ('' when none)."""
+def prf(df: pd.DataFrame, seed: int, n_boot: int = 2000, groups: str | None = None) -> PRF:
+    """df columns: accepted (bool), pred_entity_id, true_entity_id ('' when none), and the
+    `groups` column when given (resampling unit for the F1 bootstrap; rows are the unit
+    otherwise)."""
     matchable, accepted, correct, fm = _counts(df)
     p = correct / accepted if accepted else math.nan
     r = correct / matchable if matchable else math.nan
@@ -71,13 +75,21 @@ def prf(df: pd.DataFrame, seed: int, n_boot: int = 2000) -> PRF:
     acc = df["accepted"].to_numpy(bool)
     cor = acc & (df["pred_entity_id"] == df["true_entity_id"]).to_numpy(bool)
     mat = (df["true_entity_id"] != "").to_numpy(bool)
+    unit = df[groups].astype(str).to_numpy() if groups else np.arange(len(df)).astype(str)
+    sums = (
+        pd.DataFrame({"u": unit, "m": mat, "a": acc, "c": cor})
+        .groupby("u", sort=True)[["m", "a", "c"]]
+        .sum()
+        .to_numpy(int)
+    )
     rng = np.random.default_rng(seed)
     boots = []
     n = len(df)
+    g = len(sums)
     if n and not math.isnan(f1):
         for _ in range(n_boot):
-            i = rng.integers(0, n, size=n)
-            v = _f1(int(mat[i].sum()), int(acc[i].sum()), int(cor[i].sum()))
+            m, a, c = sums[rng.integers(0, g, size=g)].sum(axis=0)
+            v = _f1(int(m), int(a), int(c))
             if not math.isnan(v):
                 boots.append(v)
     f1_ci = (

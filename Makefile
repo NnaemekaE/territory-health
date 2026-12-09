@@ -4,7 +4,7 @@ UV_RUN := uv run --frozen
 # the machine. Only `make data` reaches the network.
 OFFLINE := ASOFKIT_OFFLINE=1 TERRITORY_OFFLINE=1
 
-.PHONY: sync lint format format-check lock-check test universe messy pipeline results card data ci
+.PHONY: sync lint format format-check lock-check test universe messy pipeline results card territory data ci
 
 sync:
 	uv sync --locked
@@ -52,5 +52,13 @@ ifndef NAME
 	$(error usage: make card NAME="Caterpilar Inc" [COUNTRY=US])
 endif
 	$(OFFLINE) $(UV_RUN) python -m territory.card "$(NAME)" --country "$(COUNTRY)"
+
+# Score your own list with the committed model, e.g.
+# make territory LIST=data/local/accounts.csv [PRIORITY=data/local/priority.csv] [OUT=dir]
+territory:
+ifndef LIST
+	$(error usage: make territory LIST=data/local/accounts.csv [PRIORITY=...] [OUT=...])
+endif
+	$(OFFLINE) $(UV_RUN) python -m territory.apply "$(LIST)" $(if $(PRIORITY),--priority "$(PRIORITY)",) $(if $(OUT),--out "$(OUT)",)
 
 ci: lint format-check lock-check test

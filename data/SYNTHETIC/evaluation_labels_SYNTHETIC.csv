@@ -1,0 +1,117 @@
+row_id,difficulty_class,true_entity_id,true_cik,true_lei,true_qid,true_buying_entity_id,pair_row_id,source_field,perturbation,split,label_origin,is_synthetic
+E001,private_with_lei,lei:529900K91UQ1FSE5A931,,529900K91UQ1FSE5A931,,lei:529900K91UQ1FSE5A931,,gleif.legal_name,case change; legal form dropped,evaluation,"known by construction, not hand-annotated",True
+E002,exact_legal_name,cik:0001048911,0001048911,549300E707U7WNPZN687,Q459477,cik:0001048911,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E003,duplicate_or_parent_child,lei:213800JHYNDNB1NS2W10,,213800JHYNDNB1NS2W10,Q1939537,lei:213800JHYNDNB1NS2W10,E042,universe.name,parent of a subsidiary row,evaluation,"known by construction, not hand-annotated",True
+E004,non_us,lei:98450060C3D781AC8417,,98450060C3D781AC8417,,lei:98450060C3D781AC8417,,gleif.legal_name,accents folded; legal form shortened; case change,evaluation,"known by construction, not hand-annotated",True
+E005,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E006,exact_legal_name,cik:0001840502,0001840502,,Q18154756,cik:0001840502,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E007,non_us,lei:984500D7F8EEA46EBD24,,984500D7F8EEA46EBD24,,lei:984500D7F8EEA46EBD24,,gleif.legal_name,none,evaluation,"known by construction, not hand-annotated",True
+E008,exact_legal_name,cik:0001157408,0001157408,254900BRWS3AFONWU277,Q6324302,cik:0001157408,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E009,private_with_lei,lei:254900X9SH0SSZJKCY55,,254900X9SH0SSZJKCY55,,lei:254900X9SH0SSZJKCY55,,gleif.legal_name,case change; legal form dropped,evaluation,"known by construction, not hand-annotated",True
+E010,exact_legal_name,cik:0001018963,0001018963,ZW1LRE7C3H17O2ZN9B45,Q1361648,cik:0001018963,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E011,ticker_or_abbreviation,cik:0000906345,0000906345,5493002MYX22OHYJBD89,Q5025803,cik:0000906345,,sec.tickers[0],ticker in the name field,evaluation,"known by construction, not hand-annotated",True
+E012,private_with_lei,lei:254900M522BH7AHU4532,,254900M522BH7AHU4532,,lei:254900M522BH7AHU4532,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E013,private_with_lei,lei:984500DA54CEA96E1C29,,984500DA54CEA96E1C29,,lei:984500DA54CEA96E1C29,,gleif.legal_name,case change; legal form dropped,evaluation,"known by construction, not hand-annotated",True
+E014,subsidiary,lei:39120014U58VZK0TXS79,,39120014U58VZK0TXS79,,lei:391200YVRGI53NXMSV66,,gleif.legal_name,none,evaluation,"known by construction, not hand-annotated",True
+E015,exact_legal_name,cik:0000018926,0000018926,8M3THTGWLTYZVE6BBY25,Q5063092,cik:0000018926,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E016,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E017,duplicate_or_parent_child,lei:529900S8QNB101D40S72,,529900S8QNB101D40S72,Q474565,lei:529900S8QNB101D40S72,E037,universe.name,parent of a subsidiary row,evaluation,"known by construction, not hand-annotated",True
+E018,exact_legal_name,cik:0000922864,0000922864,549300O8FT5GJ4RU1D57,Q293796,cik:0000922864,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E019,typo,lei:254900C5ZRDACAOHM278,,254900C5ZRDACAOHM278,,lei:254900C5ZRDACAOHM278,,gleif.legal_name,typo double@0.4; case crm_case,evaluation,"known by construction, not hand-annotated",True
+E020,non_us,lei:391200VLNGHQ8NUO0J13,,391200VLNGHQ8NUO0J13,,lei:391200VLNGHQ8NUO0J13,,gleif.legal_name,none; case change,evaluation,"known by construction, not hand-annotated",True
+E021,typo,cik:0001964738,0001964738,254900I70403OSGY4M28,Q124795355,cik:0001964738,,sec.name,typo delete@0.2; case lower,evaluation,"known by construction, not hand-annotated",True
+E022,ticker_or_abbreviation,cik:0001631574,0001631574,54930070006GPKFYZ813,Q91396922,cik:0001631574,,sec.tickers[0],ticker in the name field,evaluation,"known by construction, not hand-annotated",True
+E023,duplicate_or_parent_child,lei:254900RIBCDJSUFG1A11,,254900RIBCDJSUFG1A11,Q637440,lei:254900RIBCDJSUFG1A11,E110,universe.name,parent of a subsidiary row,evaluation,"known by construction, not hand-annotated",True
+E024,non_us,lei:875500C9I60MNOAH4Q39,,875500C9I60MNOAH4Q39,,lei:875500C9I60MNOAH4Q39,,gleif.legal_name,accents folded; legal form shortened,evaluation,"known by construction, not hand-annotated",True
+E025,exact_legal_name,cik:0001639723,0001639723,254900RHRK35UPHTGY05,Q39055049,cik:0001639723,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E026,non_us,lei:2549005IXSOBAIL4DL19,,2549005IXSOBAIL4DL19,,lei:2549005IXSOBAIL4DL19,,gleif.legal_name,accents folded; legal form shortened,evaluation,"known by construction, not hand-annotated",True
+E027,non_us,lei:9845008396BA67DA9B37,,9845008396BA67DA9B37,Q18128427,lei:9845008396BA67DA9B37,,gleif.legal_name,none; case change,evaluation,"known by construction, not hand-annotated",True
+E028,non_us,lei:391200TP2F4VD8ZHXN43,,391200TP2F4VD8ZHXN43,,lei:391200TP2F4VD8ZHXN43,,gleif.legal_name,none,evaluation,"known by construction, not hand-annotated",True
+E029,ticker_or_abbreviation,cik:0001805526,0001805526,,Q122522934,cik:0001805526,,sec.name,initials of the name,evaluation,"known by construction, not hand-annotated",True
+E030,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E031,typo,lei:254900GBK5PM9XHQAW98,,254900GBK5PM9XHQAW98,,lei:254900GBK5PM9XHQAW98,,gleif.legal_name,typo substitute@0.1; case as_is,evaluation,"known by construction, not hand-annotated",True
+E032,duplicate_or_parent_child,cik:0001365135,0001365135,28ID94QU1140NC23S047,Q861042,cik:0001365135,E032,universe.name,short lower-case form,evaluation,"known by construction, not hand-annotated",True
+E033,ticker_or_abbreviation,cik:0001580864,0001580864,,Q23680003,cik:0001580864,,sec.tickers[0],ticker in the name field,evaluation,"known by construction, not hand-annotated",True
+E034,subsidiary,lei:549300E5IZ56UEC5FS95,,549300E5IZ56UEC5FS95,,cik:0000805305,,gleif.legal_name,none,evaluation,"known by construction, not hand-annotated",True
+E035,private_with_lei,lei:254900XBIQVNGQLJJC63,,254900XBIQVNGQLJJC63,,lei:254900XBIQVNGQLJJC63,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E036,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E037,subsidiary,lei:529900FXN57YQ7H5S098,,529900FXN57YQ7H5S098,Q588292,lei:529900S8QNB101D40S72,,gleif.legal_name,none,evaluation,"known by construction, not hand-annotated",True
+E038,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E039,typo,cik:0001736946,0001736946,549300T4EUX2OQ75HV52,Q60740820,cik:0001736946,,sec.name,typo double@1.4+substitute@1.3; case as_is,evaluation,"known by construction, not hand-annotated",True
+E040,non_us,lei:254900M9JSYDLJIFDI47,,254900M9JSYDLJIFDI47,,lei:254900M9JSYDLJIFDI47,,gleif.legal_name,none,evaluation,"known by construction, not hand-annotated",True
+E041,exact_legal_name,cik:0000833444,0000833444,3LB2NG8VUULSCV2NO430,Q667865,lei:549300XQ6S1GYKGBL205,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E042,subsidiary,lei:213800V54ZJZKFLXET89,,213800V54ZJZKFLXET89,Q1939537,lei:213800JHYNDNB1NS2W10,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E043,non_us,lei:391200L9TPBJ2RZU3X25,,391200L9TPBJ2RZU3X25,,lei:391200L9TPBJ2RZU3X25,,gleif.legal_name,none; case change,evaluation,"known by construction, not hand-annotated",True
+E044,private_with_lei,lei:2549003EEELTQ2YBTF16,,2549003EEELTQ2YBTF16,,lei:2549003EEELTQ2YBTF16,,gleif.legal_name,case change; legal form dropped,evaluation,"known by construction, not hand-annotated",True
+E045,duplicate_or_parent_child,lei:391200YVRGI53NXMSV66,,391200YVRGI53NXMSV66,Q318670,lei:391200YVRGI53NXMSV66,E014,universe.name,parent of a subsidiary row,evaluation,"known by construction, not hand-annotated",True
+E046,exact_legal_name,cik:0001137774,0001137774,5PRBRS5FEH7NREC8OR45,Q2114414,cik:0001137774,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E047,non_us,lei:213800FHBEW2RC6UNF66,,213800FHBEW2RC6UNF66,,lei:213800FHBEW2RC6UNF66,,gleif.legal_name,accents folded; legal form shortened; case change,evaluation,"known by construction, not hand-annotated",True
+E048,exact_legal_name,cik:0000753308,0000753308,,Q967868,cik:0000753308,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E049,subsidiary,lei:529900AQ4AOEZK0KQ211,,529900AQ4AOEZK0KQ211,,lei:0NURKC5Q3CJYZPPK5046,,gleif.legal_name,case change; legal form dropped,evaluation,"known by construction, not hand-annotated",True
+E050,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E051,private_with_lei,lei:254900J0JL7BI637F067,,254900J0JL7BI637F067,,lei:254900J0JL7BI637F067,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E052,duplicate_or_parent_child,cik:0000018926,0000018926,8M3THTGWLTYZVE6BBY25,Q5063092,cik:0000018926,E015,universe.name_variants,another registered or common name,evaluation,"known by construction, not hand-annotated",True
+E053,ticker_or_abbreviation,cik:0001173514,0001173514,,Q19876423,cik:0001173514,,sec.name,initials of the name,evaluation,"known by construction, not hand-annotated",True
+E054,subsidiary,lei:5299007Y2IYVMRT01V51,,5299007Y2IYVMRT01V51,,lei:5299001OU9CSE29O6S05,,gleif.legal_name,none,evaluation,"known by construction, not hand-annotated",True
+E055,ticker_or_abbreviation,cik:0000106040,0000106040,549300QQXOOYEF89IC56,Q738770,cik:0000106040,,sec.name,initials of the name,evaluation,"known by construction, not hand-annotated",True
+E056,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E057,duplicate_or_parent_child,lei:5299001OU9CSE29O6S05,,5299001OU9CSE29O6S05,Q161544,lei:5299001OU9CSE29O6S05,E054,universe.name,parent of a subsidiary row,evaluation,"known by construction, not hand-annotated",True
+E058,exact_legal_name,cik:0001047340,0001047340,,Q3211367,cik:0001047340,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E059,private_with_lei,lei:254900QFP0KLRK7F4R44,,254900QFP0KLRK7F4R44,,lei:254900QFP0KLRK7F4R44,,gleif.legal_name,case change; legal form dropped,evaluation,"known by construction, not hand-annotated",True
+E060,ticker_or_abbreviation,cik:0001327688,0001327688,,Q7095328,cik:0001327688,,sec.tickers[0],ticker in the name field,evaluation,"known by construction, not hand-annotated",True
+E061,exact_legal_name,cik:0000910329,0000910329,5299000YHQJ21T5KKI80,Q6806861,cik:0000910329,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E062,private_with_lei,lei:25490075YMEVVSCWOV15,,25490075YMEVVSCWOV15,,lei:25490075YMEVVSCWOV15,,gleif.legal_name,case change; legal form dropped,evaluation,"known by construction, not hand-annotated",True
+E063,typo,cik:0000033992,0000033992,,Q16998439,cik:0000033992,,sec.name,typo delete@1.8; case lower,evaluation,"known by construction, not hand-annotated",True
+E064,ticker_or_abbreviation,cik:0000797468,0000797468,IM7X0T3ECJW4C1T7ON55,Q2013357,cik:0000797468,,sec.name,initials of the name,evaluation,"known by construction, not hand-annotated",True
+E065,duplicate_or_parent_child,cik:0001047340,0001047340,,Q3211367,cik:0001047340,E058,universe.name_variants,another registered or common name,evaluation,"known by construction, not hand-annotated",True
+E066,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E067,typo,lei:984500EF85V0C0ADE335,,984500EF85V0C0ADE335,,lei:984500EF85V0C0ADE335,,gleif.legal_name,typo substitute@1.5+transpose@3.4; case crm_case,evaluation,"known by construction, not hand-annotated",True
+E068,non_us,lei:9845004D42AC5E8EDB56,,9845004D42AC5E8EDB56,,lei:9845004D42AC5E8EDB56,,gleif.legal_name,none; case change,evaluation,"known by construction, not hand-annotated",True
+E069,non_us,lei:213800EQI3EXZWFEX902,,213800EQI3EXZWFEX902,,lei:213800EQI3EXZWFEX902,,gleif.legal_name,accents folded; legal form shortened,evaluation,"known by construction, not hand-annotated",True
+E070,exact_legal_name,cik:0001280452,0001280452,529900TB7O85LSZ1XU31,Q22058448,cik:0001280452,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E071,duplicate_or_parent_child,cik:0000853816,0000853816,254900CUQXQRL09MEI52,Q6485221,cik:0000853816,E071,universe.name_variants,another registered or common name,evaluation,"known by construction, not hand-annotated",True
+E072,duplicate_or_parent_child,cik:0001433270,0001433270,APVBKPOULHUX7YZLKU17,Q39046155,cik:0001433270,E072,universe.name_variants,another registered or common name,evaluation,"known by construction, not hand-annotated",True
+E073,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E074,private_with_lei,lei:254900VXT2BB32PQJG30,,254900VXT2BB32PQJG30,,lei:254900VXT2BB32PQJG30,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E075,private_with_lei,lei:254900PKEO9MD89R3U81,,254900PKEO9MD89R3U81,,lei:254900PKEO9MD89R3U81,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E076,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E077,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E078,typo,cik:0000057515,0000057515,,Q7668516,cik:0000057515,,sec.name,typo transpose@0.4; case lower,evaluation,"known by construction, not hand-annotated",True
+E079,subsidiary,lei:21380064Q9KW2KX28653,,21380064Q9KW2KX28653,,lei:213800VDC1BKJEZ8PV53,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E080,private_with_lei,lei:254900M204KWO6GXYZ37,,254900M204KWO6GXYZ37,,lei:254900M204KWO6GXYZ37,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E081,subsidiary,lei:213800LX6QDNOW9RVM60,,213800LX6QDNOW9RVM60,,lei:213800DTPE4O5OI17349,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E082,typo,cik:0001093557,0001093557,549300YSK3QDSFR5EU59,Q15109865,cik:0001093557,,sec.name,typo double@0.2; case crm_case,evaluation,"known by construction, not hand-annotated",True
+E083,non_us,lei:254900U6QJ9NMBRXTG35,,254900U6QJ9NMBRXTG35,,lei:254900U6QJ9NMBRXTG35,,gleif.legal_name,none; case change,evaluation,"known by construction, not hand-annotated",True
+E084,non_us,lei:9845003AUB46JMD2A721,,9845003AUB46JMD2A721,,lei:9845003AUB46JMD2A721,,gleif.legal_name,accents folded; legal form shortened; case change,evaluation,"known by construction, not hand-annotated",True
+E085,private_with_lei,lei:254900VKFNBGB6Z80X31,,254900VKFNBGB6Z80X31,,lei:254900VKFNBGB6Z80X31,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E086,subsidiary,lei:5299007M38IPJ7ESC448,,5299007M38IPJ7ESC448,,lei:5299006UH636V4UOZS07,,gleif.legal_name,none,evaluation,"known by construction, not hand-annotated",True
+E087,private_with_lei,lei:9845008FAEZ5AE4B4C81,,9845008FAEZ5AE4B4C81,,lei:9845008FAEZ5AE4B4C81,,gleif.legal_name,case change; legal form dropped,evaluation,"known by construction, not hand-annotated",True
+E088,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E089,non_us,lei:875500TY4L9EYPZFYC53,,875500TY4L9EYPZFYC53,,lei:875500TY4L9EYPZFYC53,,gleif.legal_name,none; case change,evaluation,"known by construction, not hand-annotated",True
+E090,ticker_or_abbreviation,cik:0000052827,0000052827,,Q7299366,cik:0000052827,,sec.tickers[0],ticker in the name field,evaluation,"known by construction, not hand-annotated",True
+E091,duplicate_or_parent_child,cik:0001327688,0001327688,,Q7095328,cik:0001327688,E060,universe.website_domains[0],website in the name field,evaluation,"known by construction, not hand-annotated",True
+E092,private_with_lei,lei:254900OU014NQX9AKY37,,254900OU014NQX9AKY37,,lei:254900OU014NQX9AKY37,,gleif.legal_name,case change; legal form dropped,evaluation,"known by construction, not hand-annotated",True
+E093,ticker_or_abbreviation,cik:0000037785,0000037785,CKDHZ2X64EEBQCSP7013,Q899183,cik:0000037785,,sec.tickers[0],ticker in the name field,evaluation,"known by construction, not hand-annotated",True
+E094,duplicate_or_parent_child,cik:0001137774,0001137774,5PRBRS5FEH7NREC8OR45,Q2114414,cik:0001137774,E046,universe.website_domains[0],website in the name field,evaluation,"known by construction, not hand-annotated",True
+E095,typo,lei:984500ME9804DI137621,,984500ME9804DI137621,,lei:984500ME9804DI137621,,gleif.legal_name,typo transpose@0.1; case as_is,evaluation,"known by construction, not hand-annotated",True
+E096,duplicate_or_parent_child,lei:0NURKC5Q3CJYZPPK5046,,0NURKC5Q3CJYZPPK5046,Q535517,lei:0NURKC5Q3CJYZPPK5046,E049,universe.name,parent of a subsidiary row,evaluation,"known by construction, not hand-annotated",True
+E097,duplicate_or_parent_child,lei:984500ME9804DI137621,,984500ME9804DI137621,,lei:984500ME9804DI137621,E095,universe.name,short lower-case form,evaluation,"known by construction, not hand-annotated",True
+E098,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E099,typo,lei:9845000D6BRE367YB021,,9845000D6BRE367YB021,,lei:9845000D6BRE367YB021,,gleif.legal_name,typo delete@0.4; case lower,evaluation,"known by construction, not hand-annotated",True
+E100,typo,cik:0001433270,0001433270,APVBKPOULHUX7YZLKU17,Q39046155,cik:0001433270,,sec.name,typo transpose@0.2+double@1.1; case lower,evaluation,"known by construction, not hand-annotated",True
+E101,ticker_or_abbreviation,cik:0001570827,0001570827,,Q121816947,cik:0001570827,,sec.tickers[0],ticker in the name field,evaluation,"known by construction, not hand-annotated",True
+E102,exact_legal_name,cik:0001713445,0001713445,,Q111759432,cik:0001713445,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E103,duplicate_or_parent_child,cik:0000906345,0000906345,5493002MYX22OHYJBD89,Q5025803,cik:0000906345,E011,universe.website_domains[0],website in the name field,evaluation,"known by construction, not hand-annotated",True
+E104,ticker_or_abbreviation,cik:0000918965,0000918965,7FHBAN017QDY4K2KP156,Q22121871,cik:0000918965,,sec.tickers[0],ticker in the name field,evaluation,"known by construction, not hand-annotated",True
+E105,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True
+E106,exact_legal_name,cik:0001583708,0001583708,,Q104844406,cik:0001583708,,sec.name,none,evaluation,"known by construction, not hand-annotated",True
+E107,typo,cik:0001410428,0001410428,,Q7943131,cik:0001410428,,sec.name,typo delete@0.4; case as_is,evaluation,"known by construction, not hand-annotated",True
+E108,typo,lei:2549005KM9ANPU6EET09,,2549005KM9ANPU6EET09,,lei:2549005KM9ANPU6EET09,,gleif.legal_name,typo delete@2.4; case crm_case,evaluation,"known by construction, not hand-annotated",True
+E109,ticker_or_abbreviation,cik:0001898496,0001898496,5493005NV20IG4VEKZ40,Q1520122,cik:0001898496,,sec.name,initials of the name,evaluation,"known by construction, not hand-annotated",True
+E110,subsidiary,lei:254900PTFISK5Q8ZTV77,,254900PTFISK5Q8ZTV77,,lei:254900RIBCDJSUFG1A11,,gleif.legal_name,none,evaluation,"known by construction, not hand-annotated",True
+E111,ticker_or_abbreviation,cik:0001451809,0001451809,,Q55360040,cik:0001451809,,sec.tickers[0],ticker in the name field,evaluation,"known by construction, not hand-annotated",True
+E112,typo,cik:0001405495,0001405495,529900HQAUTC3VI47G64,Q6044894,cik:0001405495,,sec.name,typo delete@0.3; case as_is,evaluation,"known by construction, not hand-annotated",True
+E113,ticker_or_abbreviation,cik:0001365135,0001365135,28ID94QU1140NC23S047,Q861042,cik:0001365135,,sec.name,initials of the name,evaluation,"known by construction, not hand-annotated",True
+E114,typo,cik:0000853816,0000853816,254900CUQXQRL09MEI52,Q6485221,cik:0000853816,,sec.name,typo delete@1.1; case as_is,evaluation,"known by construction, not hand-annotated",True
+E115,subsidiary,lei:529900X99VINDZXSNU19,,529900X99VINDZXSNU19,,lei:529900HVDYCUWVD0OE76,,gleif.legal_name,case change,evaluation,"known by construction, not hand-annotated",True
+E116,no_public_match,,,,,,,fabricated,none,evaluation,"known by construction, not hand-annotated",True

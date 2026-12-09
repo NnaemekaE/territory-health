@@ -3,7 +3,9 @@
 - identity: filled from an SEC registrant record, a GLEIF LEI record, or Wikidata
   identifiers. Never known none.
 - annual_financials: the newest fiscal-year XBRL fact, or an annual report filing. Never
-  known none.
+  known none. Only SEC sources are read, so "missing" for a company that does not file with
+  the SEC means "not in the sources this tool reads", not "no public financials": many such
+  companies file accounts with a national registry, which this tool does not check.
 - leadership_12m: 8-K Item 5.02 in the 12 months before the as-of instant. Known none: an
   SEC 8-K filer that filed no Item 5.02.
 - event_90d: any 8-K item in the 90 days before the as-of instant. Known none: an SEC 8-K
@@ -35,6 +37,11 @@ from territory.config import (
 from territory.universe.build import FILES
 
 FILLED, KNOWN_NONE, MISSING = "filled", "known_none", "missing"
+# Reasons a slot is missing that more than one slot shares.
+NOT_SEC_FILER = "not an SEC filer; national registries not checked"
+OUTSIDE_POOL = "SEC filer outside the fetched pool"
+NO_8K_NOT_SEC = "not an SEC filer, so no 8-K stream"
+NO_8K_IN_POOL = "SEC filer without 8-K filings (files 6-K or nothing)"
 ANNUAL = ("10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A", "10-KT")
 DOMESTIC = ("10-K", "10-Q", "10-K/A", "10-Q/A")
 
@@ -118,6 +125,9 @@ def entity_slots(entity_id: str, pf: PublicFacts, index: dict[str, Any]) -> list
         out.append(_slot("identity", MISSING, "no registry identifier"))
 
     # annual financials
+    annual = fi[fi["form"].isin(ANNUAL)]
+    form_of = dict(zip(annual["accession"], annual["form"], strict=True))
+    latest_form = annual.sort_values("known_at").iloc[-1]["form"] if len(annual) else None
     if in_pool and len(fa):
         newest = fa.sort_values(["period_end", "known_at"]).iloc[-1]
         same = fa[fa["period_end"] == newest["period_end"]]
@@ -133,10 +143,11 @@ def entity_slots(entity_id: str, pf: PublicFacts, index: dict[str, Any]) -> list
                 url=shown["source_url"],
                 known_at=shown["known_at"],
                 period_end=pd.Timestamp(shown["period_end"]),
+                form=form_of.get(shown["accession"], latest_form),
             )
         )
-    elif in_pool and len(fi[fi["form"].isin(ANNUAL)]):
-        f = fi[fi["form"].isin(ANNUAL)].sort_values("known_at").iloc[-1]
+    elif in_pool and len(annual):
+        f = annual.sort_values("known_at").iloc[-1]
         out.append(
             _slot(
                 "annual_financials",
@@ -146,26 +157,30 @@ def entity_slots(entity_id: str, pf: PublicFacts, index: dict[str, Any]) -> list
                 url=f["source_url"],
                 known_at=f["known_at"],
                 period_end=pd.Timestamp(f["report_date"]) if f["report_date"] else None,
+                form=f["form"],
             )
         )
     elif u["cik"] and not in_pool:
-        out.append(_slot("annual_financials", MISSING, "SEC filer outside the fetched pool"))
+        out.append(_slot("annual_financials", MISSING, OUTSIDE_POOL))
     elif in_pool:
         out.append(_slot("annual_financials", MISSING, "no annual report on file since 2024"))
     else:
-        out.append(
-            _slot("annual_financials", MISSING, "no public financial source (not an SEC filer)")
-        )
+        out.append(_slot("annual_financials", MISSING, NOT_SEC_FILER))
 
     # 8-K event slots: covered only for SEC 8-K filers in the pool
     files_8k = in_pool and bool(len(fi[fi["form"].isin(DOMESTIC + ("8-K",))]))
+    if u["cik"] and not in_pool:
+        no_stream = OUTSIDE_POOL
+    elif not in_pool:
+        no_stream = NO_8K_NOT_SEC
+    else:
+        no_stream = NO_8K_IN_POOL
     for slot, window, items, what in (
         ("leadership_12m", LEADERSHIP_WINDOW_DAYS, {"5.02"}, "Item 5.02"),
         ("event_90d", EVENT_WINDOW_DAYS, None, "8-K item"),
     ):
         if not files_8k:
-            reason = "no 8-K stream (not an SEC 8-K filer in the pool)"
-            out.append(_slot(slot, MISSING, reason))
+            out.append(_slot(slot, MISSING, no_stream))
             continue
         lo = (t - pd.Timedelta(days=window)).date()
         sel = ev[(pd.to_datetime(ev["event_time"]).dt.date > lo)]
@@ -246,6 +261,7 @@ def _slot(slot: str, status: str, detail: str, **kw: Any) -> dict[str, Any]:
         "retrieved_at": kw.get("retrieved_at"),
         "period_end": kw.get("period_end"),
         "registration_status": kw.get("registration_status"),
+        "form": kw.get("form"),
     }
 
 

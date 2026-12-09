@@ -1,11 +1,14 @@
 """Collect next: missing and stale slots across the territory, ranked for the data team.
 
 Ranking: account priority (user-supplied; higher first), then slot weight (identity before
-financials before hierarchy before events), then row id. Rows that resolve to the same
-entity share one backlog line per slot, carrying the highest priority among them.
+financials before hierarchy before events; ASSUMPTION in territory/config.py), then row id.
+Rows that resolve to the same entity share one backlog line per slot, carrying the highest
+priority among them.
 
-`top_gaps` groups the backlog by (slot, reason) and ranks the groups by total priority, which
-is what the page shows as the top five things to collect next.
+`top_gaps` groups the backlog by (gap, reason, action) across slots, because one action can
+close several slots at once (a news feed fills both 8-K slots), and ranks the groups by the
+total priority of the distinct accounts they touch. That is what the page shows as the top
+five things to collect next.
 """
 
 from __future__ import annotations
@@ -14,23 +17,18 @@ import json
 
 import pandas as pd
 
-SLOT_WEIGHT = {
-    "identity": 5,
-    "annual_financials": 4,
-    "hierarchy": 3,
-    "leadership_12m": 2,
-    "event_90d": 1,
-}
+from territory.config import SLOT_WEIGHT
+from territory.scores.slots import NO_8K_IN_POOL, NO_8K_NOT_SEC, NOT_SEC_FILER, OUTSIDE_POOL
+
 ACTION = {
     "no confident match": "Resolve the account: confirm the legal name, website, or LEI",
-    "no public financial source (not an SEC filer)": (
-        "Source financials outside SEC filings (licensed data, annual accounts registry, "
-        "or ask the customer)"
+    NOT_SEC_FILER: (
+        "Source financials from a national registry (for example annual accounts), licensed "
+        "data, or the customer"
     ),
-    "SEC filer outside the fetched pool": "Fetch SEC submissions and companyfacts for this CIK",
-    "no 8-K stream (not an SEC 8-K filer in the pool)": (
-        "Add a news or press-release feed for leadership and event signals"
-    ),
+    OUTSIDE_POOL: "Fetch SEC submissions and companyfacts for this CIK",
+    NO_8K_NOT_SEC: "Add a news or press-release feed for leadership and event signals",
+    NO_8K_IN_POOL: "Read 6-K reports, or add a news or press-release feed",
     "no LEI, so no GLEIF hierarchy": "Find the LEI, or map the parent from filings",
     "GLEIF reports a parent; relationship not fetched": "Fetch the GLEIF parent relationship",
     "LEI record carries no Level 2 data": "Map the parent from filings or a registry",
@@ -40,7 +38,7 @@ ACTION = {
 
 def backlog(accounts: pd.DataFrame, slots: pd.DataFrame) -> pd.DataFrame:
     """accounts: row_id, account_name, account_priority, linked_entity_id, badge.
-    slots: entity_id, slot, status, detail, fresh."""
+    slots: entity_id, slot, status, detail, fresh, stale_reason."""
     rows = []
     by_entity = {k: g for k, g in slots.groupby("entity_id")}
     keyed = accounts.assign(
@@ -59,11 +57,8 @@ def backlog(accounts: pd.DataFrame, slots: pd.DataFrame) -> pd.DataFrame:
             if s["status"] == "missing":
                 rows.append(_gap(rids, names, key, prio, s["slot"], "missing", s["detail"]))
             elif s.get("fresh") is False:
-                rows.append(
-                    _gap(
-                        rids, names, key, prio, s["slot"], "stale", f"stale: {s['freshness_rule']}"
-                    )
-                )
+                why = s.get("stale_reason") or s.get("freshness_rule") or ""
+                rows.append(_gap(rids, names, key, prio, s["slot"], "stale", f"stale: {why}"))
     out = pd.DataFrame(rows)
     if out.empty:
         return out
@@ -93,18 +88,36 @@ def _gap(rids, names, entity_id, prio, slot, kind, reason) -> dict:
 
 
 def top_gaps(bl: pd.DataFrame, k: int = 5) -> pd.DataFrame:
+    """One row per (gap, reason, action): the slots it closes, the distinct accounts (linked
+    entities, or unresolved rows) and rows it touches, and their total priority, each account
+    counted once."""
     if bl.empty:
         return bl
-    g = (
-        bl.groupby(["slot", "gap", "reason", "suggested_action"], as_index=False)
-        .agg(accounts=("row_ids", "count"), priority_total=("account_priority", "sum"))
+    order = {s: i for i, s in enumerate(SLOT_WEIGHT)}
+    b = bl.assign(account=bl["entity_id"].where(bl["entity_id"] != "", "row:" + bl["row_ids"]))
+    rows = []
+    for (gap, reason, action), g in b.groupby(["gap", "reason", "suggested_action"], sort=True):
+        accounts = g.drop_duplicates("account")
+        row_ids = {r for ids in accounts["row_ids"] for r in str(ids).split(",")}
+        rows.append(
+            {
+                "slots": ", ".join(sorted(set(g["slot"]), key=order.get)),
+                "gap": gap,
+                "reason": reason,
+                "suggested_action": action,
+                "accounts": len(accounts),
+                "rows": len(row_ids),
+                "priority_total": int(accounts["account_priority"].sum()),
+            }
+        )
+    return (
+        pd.DataFrame(rows)
         .sort_values(
-            ["priority_total", "accounts", "slot"], ascending=[False, False, True], kind="stable"
+            ["priority_total", "accounts", "slots"], ascending=[False, False, True], kind="stable"
         )
         .head(k)
         .reset_index(drop=True)
     )
-    return g
 
 
 def missing_list(s: str) -> list[str]:

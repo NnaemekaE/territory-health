@@ -30,16 +30,16 @@ def test_identity_tiers() -> None:
 
 
 def test_confidence_takes_the_minimum() -> None:
-    assert confidence(0.999, _ent(in_sec_pool=True), False) == (
+    assert confidence(0.999, _ent(in_sec_pool=True)) == (
         SOURCE_TIER["sec"],
         "identity source (sec)",
     )
-    assert confidence(0.7, _ent(in_sec_pool=True), False) == (0.7, "link probability")
-    value, why = confidence(0.999, _ent(in_sec_pool=True), True)
-    assert value == SOURCE_TIER["gleif_other"] and why == "GLEIF parent relationship"
+    assert confidence(0.7, _ent(in_sec_pool=True)) == (0.7, "link probability")
+    tier = SOURCE_TIER["gleif_other"]
+    assert confidence(0.999, _ent(lei="X")) == (tier, "identity source (gleif_other)")
 
 
 def test_no_link_is_zero() -> None:
-    assert confidence(None, _ent(), False) == (0.0, "no link")
-    assert confidence(math.nan, _ent(), False) == (0.0, "no link")
-    assert confidence(0.9, None, False) == (0.0, "no link")
+    assert confidence(None, _ent()) == (0.0, "no link")
+    assert confidence(math.nan, _ent()) == (0.0, "no link")
+    assert confidence(0.9, None) == (0.0, "no link")

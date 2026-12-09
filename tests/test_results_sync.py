@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
+
 from territory.evaluate.evaluate import evaluate
-from territory.results import SEED, extract, results_block, results_sha
+from territory.results import END, SEED, appendix, extract, results_block, results_sha
 
 from repo_files import REPO
 
@@ -20,9 +22,16 @@ def test_results_block_recomputes_from_committed_outputs() -> None:
     assert results_block(evaluate()) == committed
 
 
+def test_results_appendix_recomputes_from_committed_outputs() -> None:
+    text = (REPO / "RESULTS.md").read_text("utf-8")
+    committed = text.split(END, 1)[1].lstrip("\n")
+    assert appendix(evaluate()) == committed
+
+
 def test_results_header_is_complete() -> None:
     text = (REPO / "RESULTS.md").read_text("utf-8")
-    assert results_sha(text) != "unknown"
+    # A clean commit: the numbers name the exact code they came from.
+    assert re.fullmatch(r"[0-9a-f]{40}", results_sha(text)), results_sha(text)
     assert f"- seed: {SEED}" in text
     for needle in (
         "generated (UTC):",

@@ -2,7 +2,9 @@
 
 The universe is exploded to one record per name variant (registered name, SEC ticker-file
 title, Wikidata label, GLEIF legal and other names, former SEC names), so a row can match any
-name an entity is known by. Scores are later collapsed to one per (row, entity).
+name an entity is known by. Scores are later collapsed to one per (row, entity). Records of
+entities on the same Wikidata item carry the canonical entity id (`territory.resolve.twins`),
+so one company is one candidate.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import re
 import pandas as pd
 
 from territory.frames import objectify
+from territory.resolve.twins import canonical_map
 from territory.text import (
     country_iso2,
     initials,
@@ -74,6 +77,7 @@ def messy_features(messy: pd.DataFrame) -> pd.DataFrame:
 
 
 def universe_records(uni: pd.DataFrame) -> pd.DataFrame:
+    cmap = canonical_map(uni)
     rows = []
     for r in uni.to_dict("records"):
         domains = json.loads(r["website_domains"])
@@ -84,7 +88,7 @@ def universe_records(uni: pd.DataFrame) -> pd.DataFrame:
             rows.append(
                 {
                     "unique_id": f"{r['entity_id']}#{k}",
-                    "entity_id": r["entity_id"],
+                    "entity_id": cmap[r["entity_id"]],
                     "variant": name,
                     **feats,
                     "country": r["country"],

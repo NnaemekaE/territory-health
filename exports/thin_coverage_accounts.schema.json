@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "thin_coverage_accounts.schema.json",
   "title": "Thin-coverage account (territory-health export)",
+  "description": "One account whose coverage is thin or whose badge withholds facts. Rows produced from the repository's SYNTHETIC territory list carry is_synthetic=true; the file name is fixed by the cross-repo contract.",
   "type": "object",
   "additionalProperties": false,
   "required": [

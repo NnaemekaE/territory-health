@@ -47,3 +47,26 @@ def test_rollup_preserves_rows_and_counts() -> None:
 def test_true_distinct_counts_no_match_rows_individually() -> None:
     labels = pd.DataFrame({"true_buying_entity_id": ["p", "p", "q", "", ""]})
     assert true_distinct_buying_entities(labels) == 4
+
+
+def test_rollup_ignores_a_parent_published_after_the_as_of_instant() -> None:
+    as_of = pd.Timestamp("2026-12-08T00:00:00Z")
+    uni = pd.DataFrame(
+        {
+            "entity_id": ["p", "s", "late"],
+            "name": ["Parent Co", "Sub Co", "Late Sub"],
+            "ultimate_parent_entity_id": [None, "p", "p"],
+            "hierarchy_known_at": [
+                pd.NaT,
+                pd.Timestamp("2020-01-01T00:00:00Z"),
+                pd.Timestamp("2026-12-08T16:00:00Z"),
+            ],
+        }
+    )
+    acc = pd.DataFrame(
+        {"row_id": ["1", "2"], "account_name": ["Sub", "Late"], "linked_entity_id": ["s", "late"]}
+    )
+    out, _ = rollup(acc, uni, as_of)
+    by = out.set_index("row_id")
+    assert by.loc["1", "buying_entity_id"] == "p"
+    assert by.loc["2", "buying_entity_id"] == "late"  # not public by the as-of instant

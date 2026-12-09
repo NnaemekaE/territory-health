@@ -50,4 +50,23 @@ def test_calibration_perfect_and_binned() -> None:
     table, brier, ece = calibration(df)
     assert brier == 0.0 and ece == 0.0
     assert int(table["n"].sum()) == 4
-    assert table.iloc[-1]["bin"] == "[0.999, 1]"
+    assert table.iloc[-1]["bin"] == "[0.99, 1]"
+
+
+def test_cluster_bootstrap_resamples_whole_groups() -> None:
+    # Four rows of one company, all wrong, and four singletons, all right. Resampling rows
+    # treats the four errors as independent; resampling companies does not, so its interval
+    # is at least as wide.
+    df = pd.DataFrame(
+        {
+            "accepted": [True] * 8,
+            "pred_entity_id": ["x", "x", "x", "x", "a", "b", "c", "d"],
+            "true_entity_id": ["y", "y", "y", "y", "a", "b", "c", "d"],
+            "buyer": ["y", "y", "y", "y", "a", "b", "c", "d"],
+        }
+    )
+    rows = prf(df, seed=3, n_boot=2000)
+    grouped = prf(df, seed=3, n_boot=2000, groups="buyer")
+    assert rows.f1 == grouped.f1
+    assert grouped.f1_ci[1] - grouped.f1_ci[0] >= rows.f1_ci[1] - rows.f1_ci[0]
+    assert grouped.f1_ci[1] == 1.0  # a resample can leave the wrong company out entirely

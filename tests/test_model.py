@@ -116,7 +116,8 @@ def test_top_candidates_rank_entities_not_records() -> None:
     assert c["rank"].tolist() == [1, 2]
     # The second record of E1 is not a rival of the first.
     expected = 2.0**10 / (1 + 2.0**10 + 2.0**2)
-    assert math.isclose(c["link_probability"].iloc[0], expected)
+    # Stored at 6 decimals, so every later choice reads the same number on any platform.
+    assert c["link_probability"].iloc[0] == round(expected, 6)
 
 
 def test_folds_keep_a_buying_entity_together() -> None:

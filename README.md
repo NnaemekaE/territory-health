@@ -1,219 +1,220 @@
 # territory-health
 
-**The decision this supports.** For which accounts in a territory can a seller trust
-AI-generated account facts today, and what should the data team collect next?
+**The decision this supports.** For which accounts in a territory can a seller trust the
+account facts an assistant would show today (is this the right company, and is the record
+thin or stale), and what should the data team collect next?
 
-Paste a messy CRM territory list. Get back which real companies it holds, how many distinct
-buying entities it really is, one confidence badge per account for the seller, and a ranked
-list of what to collect next. This project explores problems in GTM decision systems.
-DRAFT v0.1.
+The tool takes a CRM-style territory list and returns which real companies it holds, how
+many distinct buying entities it really is, one badge per account for the seller, and a
+ranked list of what to collect next. It is built and measured on SYNTHETIC lists. It can
+score your own list offline (`make territory`, under Reproduce), but its threshold and badge
+cutoffs were fit on SYNTHETIC labels, so treat those results as unmeasured until you label a
+sample of your list. This project explores problems in GTM decision systems.
 
 ## The 2-minute artifact
 
 Open `site/index.html` in a browser. It is one static file and needs no server or network.
+The screenshots below are of that file, taken right after `make results` at the commit
+stamped in `RESULTS.md`.
 
-- **Headline.** Rows in, distinct buying entities out, and how many have no public
-  financial source.
-- **A 100-account table.** The seller view shows one badge and one instruction per account.
-  The ops toggle shows the key path, link probability, and three scores: coverage,
-  freshness, and confidence, never blended.
-- **The top five collect-next gaps**, ranked by account priority.
-- **An entity-resolution box.** Precision, recall, and F1 by difficulty class on the
-  held-out split, the chosen merge threshold, and the cost rationale.
-- **A new-opportunity card.** The same typed name as an empty record and as a resolved one.
+![Seller view: headline, trust-today answer, and the first accounts](docs/img/seller_view.png)
 
-Resolve any typed name from the command line, offline:
+![Ops view: the same accounts with key path, link probability, three scores, and why each badge was given](docs/img/ops_view.png)
 
-```
-make card NAME="Caterpilar Inc" COUNTRY=US
-```
+- **Headline.** Rows in, distinct buying entities out, and how many have no annual
+  financials in the sources this tool reads.
+- **Trust today.** How many accounts show facts, and how often those badges were right on
+  a separate SYNTHETIC evaluation list. Then the first thing to collect.
+- **A 100-account table.** The seller view shows one badge and one instruction per account,
+  and the website or LEI that was typed. The ops toggle adds the key path, the link
+  probability, the three scores (coverage, freshness, confidence, never blended), and why
+  each badge was given.
+- **The top five collect-next gaps**, ranked by account priority. One action can close
+  several slots.
+- **Entity resolution on the evaluation list.** Precision, recall, and F1 by difficulty
+  class, the merge threshold and its cost rationale, and calibration.
+- **A new-opportunity card.** Pick any row of the list and see it as an empty record and as
+  a resolved one.
 
 ## What is real and what is not
 
 | Label | Meaning here |
 |---|---|
 | MEASURED | Produced by `make results` from committed data and code. Only these numbers appear below. |
-| SYNTHETIC | The 200-row messy list, its labels, the account priorities, and every result computed on them. |
-| ASSUMPTION | A stated default: the 5:1 cost ratio, the badge precision targets, source tiers, snapshot cadences. All live in `territory/config.py`. |
+| SYNTHETIC | The messy lists, their labels, the account priorities, and every result computed on them. |
+| ASSUMPTION | A stated default: the 5:1 cost ratio, the badge precision targets, source tiers, snapshot cadences, slot weights, the thin-coverage line. All live in `territory/config.py`. |
 | ILLUSTRATIVE | Example output, such as a single card. |
+| DRAFT v0.1 | A first version of a standard this repo defines: the four badges and their instructions, the five-slot coverage model, and the eight difficulty classes. None is validated with sellers yet. |
 | NOT A CLAIM | Nothing here describes any vendor's product, data, terms, or methods. |
 
 - **Real.** Identity records from SEC EDGAR, GLEIF, and Wikidata: names, identifiers,
   filings, dates, financial facts, and parent relationships, as published.
-- **SYNTHETIC.** The messy list is built by seeded perturbation of real public names in
-  eight difficulty classes. Its labels are known by construction, not hand-annotated. Real
-  names appear only as strings; no customer list or business relationship is implied.
+- **SYNTHETIC.** The messy lists are built by seeded perturbation of real public names in
+  eight difficulty classes. Their labels are known by construction, not hand-annotated.
+  Real names appear only as strings; no customer list or business relationship is implied.
 - **Pending human labels.** `data/SYNTHETIC/human_audit_TEMPLATE_SYNTHETIC.csv` is a seeded
   sample of links with empty verdict columns for a person to fill in.
 
-## Results (MEASURED, on the SYNTHETIC list)
+## Results (MEASURED, on the SYNTHETIC lists)
 
-Copied from `RESULTS.md` by `make results`. A test fails if the two differ.
+Copied from `RESULTS.md` by `make results`. A test fails if the two differ. `RESULTS.md`
+also holds the appendix: per-split tables, calibration, the development split, the candidate
+universe, and the slots.
 
 <!-- results:start -->
-### Territory headline (MEASURED on the SYNTHETIC list)
+### Summary (plain English; every list here is SYNTHETIC)
 
-200 rows, 177 distinct buying entities, 122 with no public financial source on record (93 resolved to an entity with no SEC financials, 29 unresolved).
+- **Evaluation list (SYNTHETIC, MEASURED).** 116 rows from a fresh seed (20261209), sharing no company with the main list. No choice was made on it. Links accepted: 93, all correct: 93, false merges: 0. Precision 100% (96% to 100%), recall 92% (85% to 96%), F1 0.959.
+- **Badges.** High: 68 of 68 right; the 95% interval starts at 94.7%, so the 95% target is not confirmed (needs 73 all-correct accounts). Medium: 25 of 25 right; the 80% target is confirmed.
+- **Without a city.** With the city column blanked, recall falls to 77% and High accounts fall from 68 to 20. The SYNTHETIC rows copy the true city and website, so the first number flatters a real CRM.
+- **Merge threshold.** 0.833, the break-even point for a 5:1 cost ratio (ASSUMPTION). The training rows did not prove it safe to go lower. On the evaluation list that costs 8 missed matches and saves 0 false merges; the previous rule (threshold 0.210) would have missed 0. This list has no confusable wrong candidates, so it cannot show what a lower threshold risks.
+- **The 200-row territory (SYNTHETIC).** 200 rows roll up to 180 distinct buying entities (true count, known from how the list was built: 175). 70 of the 137 resolved buying entities have no annual financials in the sources this tool reads (SEC only; national registries not checked).
+- **What happened to the old held-out split.** It was scored while the matcher was still changing, and the short-ticker rule was tuned on it. It is now called the development split and is reported in RESULTS.md only. The evaluation list replaces it.
 
-| Item | Value |
-|---|---|
-| Rows in the messy list (8 classes of 25) | 200 |
-| Rows resolved (link accepted at or above the threshold) | 171 |
-| Buying entities among resolved rows | 148 |
-| Unresolved rows, counted one account each | 29 |
-| Distinct buying entities (resolved plus unresolved) | 177 |
-| Distinct buying entities built in by the generator | 175 |
-| Resolved rows whose buying entity is the true one | 167 of 171 |
-| Rows with no public financial source on record (annual financials slot missing) | 122 |
-| ... resolved to an entity with no SEC financials | 93 |
-| ... unresolved, so no source is known | 29 |
+### Territory headline (MEASURED on the SYNTHETIC 200-row list)
 
-### Candidate universe (MEASURED, real public records)
+200 rows (100 training rows the matcher was fit on, 100 development rows), 180 distinct buying entities.
 
 | Item | Value |
 |---|---|
-| Entities in the universe | 13916 |
-| ... with an SEC CIK | 9995 |
-| ... with an LEI | 6057 |
-| ... with a Wikidata QID | 3885 |
-| SEC pool (submissions and XBRL fetched) | 399 companies |
-| SEC ticker file | ok |
-| Entities only known from GLEIF | 3764 |
-| GLEIF slice: subsidiaries of anchor groups, sampled entities | 2178, 1599 |
-| Wikidata items with a CIK (P5531): with an LEI (P1278), with a website (P856) | 3680: 2159 (59%), 3438 (93%) |
-| SEC pool companies with a QID, an LEI, a website domain | 399, 251, 378 of 399 |
-| SEC submissions that carry an LEI, a website | 2, 0 of 399 |
-| Wikidata P5531 values that are not 10-digit CIKs (ignored) | 2 |
-| Wikidata items carrying more than one CIK (one entity per CIK) | 91 |
-| GLEIF relationships: known_at set by validFrom (not lastUpdateDate) | 2427 of 2429 |
-| GLEIF relationships known only after the as-of instant | 1 |
+| Rows in the messy list | 200 |
+| Rows resolved (link accepted at or above the threshold) | 157 |
+| Buying entities among resolved rows | 137 |
+| Unresolved rows, counted one account each | 43 |
+| Distinct buying entities (resolved plus unresolved) | 180 |
+| True count, known from how the list was built | 175 |
+| Rows flagged by the roll-up (a subsidiary, or a further row of one buying entity) | 42 |
+| Rows that add no new buying entity | 20 |
+| Buying entities with more than one row | 20 |
+| Resolved buying entities with no annual financials in the sources this tool reads | 70 of 137 |
+| Resolved rows linked to an entity with none (row level) | 84 of 157 |
+| Resolved buying entities that file with the SEC but sit outside the fetched pool (not counted as missing) | 1 |
+| Badges over all rows (half are training rows, so in-sample) | High 113, Medium 44, Verify before quoting 9, No public match 34 |
 
-### Merge threshold (ADR 001; chosen on out-of-fold training scores)
+### Entity resolution on the evaluation list (MEASURED, 116 SYNTHETIC rows)
 
-A false merge costs 5 times a missed match (ASSUMPTION). Chosen threshold: 0.246 (break-even for calibrated probabilities: 0.833). Training split, out-of-fold, at that threshold: 0 false merges, 1 missed match, expected cost 1.
-
-| Cost ratio | Threshold | Train false merges | Train missed | Held-out false merges | Held-out missed |
-|---|---|---|---|---|---|
-| 1:1 | 0.246 | 0 | 1 | 4 | 7 |
-| 2:1 | 0.246 | 0 | 1 | 4 | 7 |
-| 5:1 | 0.246 | 0 | 1 | 4 | 7 |
-| 10:1 | 0.246 | 0 | 1 | 4 | 7 |
-| 20:1 | 0.246 | 0 | 1 | 4 | 7 |
-| 5:1, break-even point, not used (comparison only) | 0.833 | 0 | 10 | 2 | 10 |
-
-Hard-key link probabilities (precision on the training split, Beta(1, 1) prior): domain 18 of 18, p = 0.950; lei 5 of 5, p = 0.857; ticker 5 of 5, p = 0.857.
-
-### Precision, recall, F1 by difficulty class (held-out split, MEASURED)
-
-Labels are known by construction, not hand-annotated. 95% Wilson intervals for precision and recall; 95% bootstrap interval for F1.
+Labels are known by construction, not hand-annotated. 95% Wilson intervals for precision and recall; 95% bootstrap interval for F1, resampling whole buying entities.
 
 | Class | n | Links accepted | Correct | False merges | Precision (CI) | Recall (CI) | F1 (CI) |
 |---|---|---|---|---|---|---|---|
-| exact_legal_name | 13 | 13 | 12 | 1 | 92% (67% to 99%) | 92% (67% to 99%) | 0.923 (0.769 to 1.000) |
-| ticker_or_abbreviation | 13 | 11 | 9 | 2 | 82% (52% to 95%) | 69% (42% to 87%) | 0.750 (0.500 to 0.960) |
-| typo | 8 | 7 | 7 | 0 | 100% (65% to 100%) | 88% (53% to 98%) | 0.933 (0.769 to 1.000) |
-| subsidiary | 12 | 12 | 12 | 0 | 100% (76% to 100%) | 100% (76% to 100%) | 1.000 (1.000 to 1.000) |
-| private_with_lei | 11 | 11 | 11 | 0 | 100% (74% to 100%) | 100% (74% to 100%) | 1.000 (1.000 to 1.000) |
-| non_us | 14 | 14 | 14 | 0 | 100% (78% to 100%) | 100% (78% to 100%) | 1.000 (1.000 to 1.000) |
-| duplicate_or_parent_child | 13 | 12 | 12 | 0 | 100% (76% to 100%) | 92% (67% to 99%) | 0.960 (0.870 to 1.000) |
-| no_public_match | 16 | 1 | 0 | 1 | 0% (0% to 79%) | n/a (n/a) | n/a (n/a to n/a) |
-| all classes | 100 | 81 | 77 | 4 | 95% (88% to 98%) | 92% (84% to 96%) | 0.933 (0.880 to 0.976) |
+| exact_legal_name | 15 | 15 | 15 | 0 | 100% (80% to 100%) | 100% (80% to 100%) | 1.000 (1.000 to 1.000) |
+| ticker_or_abbreviation | 15 | 13 | 13 | 0 | 100% (77% to 100%) | 87% (62% to 96%) | 0.929 (0.800 to 1.000) |
+| typo | 15 | 13 | 13 | 0 | 100% (77% to 100%) | 87% (62% to 96%) | 0.929 (0.800 to 1.000) |
+| subsidiary | 11 | 10 | 10 | 0 | 100% (72% to 100%) | 91% (62% to 98%) | 0.952 (0.842 to 1.000) |
+| private_with_lei | 15 | 14 | 14 | 0 | 100% (78% to 100%) | 93% (70% to 99%) | 0.966 (0.889 to 1.000) |
+| non_us | 15 | 14 | 14 | 0 | 100% (78% to 100%) | 93% (70% to 99%) | 0.966 (0.889 to 1.000) |
+| duplicate_or_parent_child | 15 | 14 | 14 | 0 | 100% (78% to 100%) | 93% (70% to 99%) | 0.966 (0.889 to 1.000) |
+| no_public_match | 15 | 0 | 0 | 0 | n/a (n/a) | n/a (n/a) | n/a (n/a to n/a) |
+| all classes | 116 | 93 | 93 | 0 | 100% (96% to 100%) | 92% (85% to 96%) | 0.959 (0.928 to 0.984) |
 
-### Calibration of link probability (held-out, top candidate per row)
+### Confidence policy (cutoffs from training, precision on the SYNTHETIC evaluation list)
 
-Brier score 0.036; expected calibration error 0.029.
+High: confidence at or above 0.950 (target 95%; set by the target). Medium: at or above 0.833 (target 80%; set by the merge threshold). Below Medium the seller sees "Verify before quoting" and no facts. A target counts as reached only when the 95% interval's lower bound reaches it.
 
-| Bin | n | Mean predicted | Observed correct (CI) |
-|---|---|---|---|
-| [0, 0.5) | 20 | 7.2% | 10.0% (3% to 30%) |
-| [0.5, 0.8) | 2 | 66.8% | 50.0% (9% to 91%) |
-| [0.8, 0.9) | 17 | 85.2% | 88.2% (66% to 97%) |
-| [0.9, 0.95) | 10 | 92.5% | 100.0% (72% to 100%) |
-| [0.95, 0.99) | 16 | 95.7% | 100.0% (81% to 100%) |
-| [0.99, 0.999) | 14 | 99.8% | 100.0% (78% to 100%) |
-| [0.999, 1] | 20 | 99.9% | 100.0% (84% to 100%) |
-
-### Confidence policy (cutoffs from training, precision on held-out)
-
-High: confidence at or above 0.950 (target 95%). Medium: at or above 0.800 (target 80%). Below Medium the seller sees "Verify before quoting" and no facts.
-
-| Badge | Accounts | Facts shown | Link precision (CI) | Meets target | True match existed |
+| Badge | Accounts | Facts shown | Link precision (CI) | Target reached? | True match existed |
 |---|---|---|---|---|---|
-| High | 50 | yes | 100% (93% to 100%) | yes | 50 |
-| Medium | 27 | yes | 93% (77% to 98%) | yes | 27 |
-| Verify before quoting | 4 | no | not applicable | abstains | 3 |
-| No public match | 19 | no | not applicable | abstains | 4 |
+| High | 68 | yes | 100% (95% to 100%) | not confirmed (needs 73 all-correct accounts) | 68 |
+| Medium | 25 | yes | 100% (87% to 100%) | confirmed | 25 |
+| Verify before quoting | 7 | no | not applicable | abstains | 7 |
+| No public match | 16 | no | not applicable | abstains | 1 |
 
-### Coverage, freshness, confidence (all 200 rows; three scores, never blended)
+### Sensitivity: the SYNTHETIC evaluation list with the city column blanked (MEASURED)
+
+Same model and cutoffs. Precision 100%, recall 77% (68% to 84%), F1 0.872. Badges: High 20, Medium 58, Verify before quoting 17, No public match 21 (with the city: High 68, Medium 25, Verify before quoting 7, No public match 16).
+
+### Merge threshold on the SYNTHETIC lists (ADR 001; chosen on out-of-fold training scores)
+
+A false merge costs 5 times a missed match (ASSUMPTION). Chosen threshold: 0.833 (break-even: 0.833). The rule moves off break-even only when the training rows in between prove it pays (ADR 001). Evaluation outcomes are reported, never used to choose. The previous rule (lowest training cost, no evidence test) is shown for comparison.
+
+At 5:1 the bare cost minimum would lower the threshold to 0.210, which changes the decision on 16 training rows (16 of them right links). Their 95% Wilson lower bound 0.806 does not clear break-even 0.833, so the training rows do not prove the move pays.
+
+| Cost ratio | Threshold | Train false merges, missed | Eval false merges, missed | Eval cost | Previous rule threshold | Previous rule eval false merges, missed | Previous rule eval cost |
+|---|---|---|---|---|---|---|---|
+| 1:1 | 0.500 | 0, 4 | 0, 1 | 1 | 0.210 | 0, 0 | 0 |
+| 2:1 | 0.667 | 0, 6 | 0, 3 | 3 | 0.210 | 0, 0 | 0 |
+| 5:1 | 0.833 | 0, 17 | 0, 8 | 8 | 0.210 | 0, 0 | 0 |
+| 10:1 | 0.909 | 0, 22 | 0, 25 | 25 | 0.210 | 0, 0 | 0 |
+| 20:1 | 0.952 | 0, 49 | 0, 33 | 33 | 0.210 | 0, 0 | 0 |
+
+Hard-key link probabilities (right links on the training split, counted with one extra right and one extra wrong link so a small sample cannot reach 100%): domain 19 of 19, p = 0.952; lei 5 of 5, p = 0.857; ticker 4 of 4, p = 0.833.
+A typed LEI or ticker gives Medium at best: its probability is below the High cutoff 0.950 because the training split holds few such rows, not because the key is weak. A typed website reaches High by a thin margin: one wrong link of that kind in training would move every such account to Medium.
+
+### Coverage, freshness, confidence (SYNTHETIC 200-row list; three scores, never blended)
 
 | Coverage | Accounts |
 |---|---|
-| 5 of 5 slots (100%) | 63 |
-| 4 of 5 slots (80%) | 12 |
-| 3 of 5 slots (60%) | 3 |
-| 2 of 5 slots (40%) | 92 |
-| 1 of 5 slots (20%) | 1 |
-| 0 of 5 slots (0%) | 29 |
+| 5 of 5 slots (100%) | 59 |
+| 4 of 5 slots (80%) | 13 |
+| 3 of 5 slots (60%) | 1 |
+| 2 of 5 slots (40%) | 84 |
+| 1 of 5 slots (20%) | 0 |
+| 0 of 5 slots (0%) | 43 |
 
-Freshness over resolved accounts: median 100%, all covered slots fresh for 148 of 171. Confidence: median 0.950 over all rows.
-
-| Slot | Filled | Known none | Missing | Stale (of covered) |
-|---|---|---|---|---|
-| identity | 158 | 0 | 0 | 6 |
-| annual_financials | 67 | 0 | 91 | 3 |
-| leadership_12m | 55 | 9 | 94 | 0 |
-| event_90d | 62 | 2 | 94 | 0 |
-| hierarchy | 29 | 118 | 11 | 21 |
-
-Slot counts are per linked entity (158 entities), as of 2026-12-08 00:00 UTC.
+Freshness over resolved accounts: median 100%, all covered slots fresh for 137 of 157. Snapshot-recency rules pass by construction in this run, because every snapshot was taken after the as-of instant. Confidence: median 0.952 over all rows.
 
 ### Top five collect-next gaps (priority-weighted; priority is a SYNTHETIC example)
 
-| Slot | Gap | Reason | Accounts | Priority total |
-|---|---|---|---|---|
-| event_90d | missing | no 8-K stream (not an SEC 8-K filer in the pool) | 94 | 210 |
-| leadership_12m | missing | no 8-K stream (not an SEC 8-K filer in the pool) | 94 | 210 |
-| annual_financials | missing | no public financial source (not an SEC filer) | 87 | 193 |
-| identity | missing | no confident match | 29 | 69 |
-| hierarchy | stale | stale: LEI issued (reporting exception) | 14 | 32 |
+| Slots | Gap | Reason | Accounts | Rows | Priority total |
+|---|---|---|---|---|---|
+| annual_financials | missing | not an SEC filer; national registries not checked | 82 | 84 | 178 |
+| leadership_12m, event_90d | missing | not an SEC filer, so no 8-K stream | 82 | 84 | 178 |
+| hierarchy | stale | stale: LEI LAPSED (reporting-exception record) | 12 | 13 | 26 |
+| hierarchy | missing | no LEI, so no GLEIF hierarchy | 11 | 13 | 25 |
+| hierarchy | stale | stale: relationship LAPSED | 7 | 7 | 15 |
 
-Backlog lines: 349. Thin-coverage export rows: 129.
+Backlog lines: 329. Thin-coverage export rows: 128.
 
 ### Pending
 
 - Model-dependent results: none. This tool calls no language model.
-- Human audit of a seeded link sample (`data/SYNTHETIC/human_audit_TEMPLATE_SYNTHETIC.csv`, 51 links, verdict columns empty): pending human labels. Until a person fills it in, every accuracy number above rests on labels known by construction.
+- Human audit of a seeded link sample (`data/SYNTHETIC/human_audit_TEMPLATE_SYNTHETIC.csv`, 49 links, verdict columns empty): pending human labels. Until a person fills it in, every accuracy number above rests on labels known by construction.
 <!-- results:end -->
 
 ## Limits
 
-- **Small, self-built truth set.** 200 rows, labels known by construction. Every rate above
-  carries its n and an interval. Each class has 25 rows split between training and
-  held-out, so per-class intervals are wide; the table gives each n.
+- **The evaluation list is the clean test; the development split is not.** The main list's
+  non-training rows were first called held-out. They were scored by an earlier matcher, and
+  later the short-ticker rule was tuned on them (ADR 001 gives the order of events). They
+  are now called the development split and appear only in the `RESULTS.md` appendix. The
+  headline accuracy comes from a second list drawn from the same generator with a new seed,
+  sharing no company with the main list, and scored only after the matcher, the threshold
+  rule, and the badge cutoffs were fixed. While that scoring was wired up, one bug showed
+  on it: a rounding mismatch rejected key paths rated exactly at break-even. The fix restores
+  the rule as written; no choice was tuned on evaluation outcomes.
+- **Small, self-built truth sets.** Labels are known by construction, not hand-annotated.
+  Each class holds at most 25 rows on the main list and 15 on the evaluation list, so
+  per-class intervals are wide; the tables give each n.
+- **The lists copy the true city and website.** When a SYNTHETIC row has a city or a
+  website, it is the true company's own. A real CRM often has neither, or a different
+  office. `RESULTS.md` reruns the evaluation list with the city column blanked; recall and
+  the High count fall. Expect lower numbers on a real list.
+- **No hard negatives.** The SYNTHETIC lists hold few rows whose best candidate is a
+  plausible wrong company. They cannot show what a lower threshold would risk, so the
+  threshold stays at the break-even point of the 5:1 cost ratio (ADR 001). On the
+  evaluation list that costs missed matches and saves no false merges; the threshold table
+  shows both.
+- **High is not yet confirmed at 95%.** Every High link on the evaluation list was right,
+  but the list is too small for the 95% interval to clear the target. The policy table says
+  how many all-correct accounts it would take.
+- **Typed keys.** A typed LEI or ticker gives Medium at best, and a typed website reaches
+  High by a thin margin, because the training split holds few rows of each kind. A ticker
+  of one or two characters counts only when a typed city or website agrees with it; longer
+  tickers count alone when they point at exactly one entity, and can still be wrong when the
+  true company is missing from the ticker file.
+- **Same company, two records.** Entities on one Wikidata item are folded into one company.
+  Two records of one company that Wikidata does not join stay apart.
 - **Synthetic messiness.** Perturbations are rules written for this repo. A real CRM export
-  has errors these rules do not produce. Accuracy here does not transfer to a real list;
-  refit the threshold and the badge cutoffs on a labeled sample of that list.
+  has errors these rules do not produce. Refit the threshold and the badge cutoffs on a
+  labeled sample of your own list before trusting its badges.
 - **Public and LEI-registered entities only.** Private companies without an LEI cannot be
   matched; they become "No public match" and go to the backlog.
 - **A slice, not a registry.** The universe is a seeded slice of SEC registrants, GLEIF
   records in four countries, and Wikidata items. A company outside the slice cannot match.
-- **Freshness cadences.** The 10-K deadlines are the SEC's. The snapshot ages for identity
-  and 8-K slots are ASSUMPTIONS.
-- **The held-out split was seen before the matcher was final.** The first full run scored
-  the held-out split with an earlier matcher (m estimated by Splink, every name variant as
-  a training pair, threshold and badge cutoffs fit on in-sample scores). That matcher was
-  then replaced for reasons found on the training split alone (see ADR 001). The held-out
-  numbers above are therefore not a first look. They were not used to pick any setting
-  after the redesign.
-- **The empirical threshold sits far below break-even.** Out-of-fold training scores show
-  no wrong link between the chosen threshold and the break-even point, so the cost rule
-  moves the threshold down. Few training rows have no true match, so that evidence is thin.
-  The comparison row in the threshold table shows what the break-even point would have
-  done on the held-out split. The threshold was not changed after that row was seen. Facts
-  reach the seller only at Medium or High, so an accepted link below Medium shows no facts.
-- **Ambiguous tickers.** A one- or two-letter ticker typed alone is a hard key when it
-  points at exactly one entity in the universe. The true company can still be a different
-  one outside the ticker file's mapping, and such a link is a false merge at Medium.
+- **"No annual financials" means none in SEC filings.** National registries such as annual
+  accounts filings were not checked. SEC filers outside the fetched pool are counted apart.
+- **Freshness cadences.** The 10-K and 20-F deadlines are the SEC's. The snapshot ages for
+  identity and 8-K slots are ASSUMPTIONS, and in this run they pass by construction,
+  because every snapshot was taken after the as-of instant.
 - **No language model.** Nothing here calls one, so no result depends on one.
 
 ## Method
@@ -222,53 +223,79 @@ Backlog lines: 349. Thin-coverage export rows: 129.
    LEI (P1278), or an official website (P856); a seeded pool of SEC registrants (submissions
    and XBRL company facts through the vendored `asofkit`, at 2 requests per second); a GLEIF
    slice for the US, GB, DE, and FR with ultimate-parent relationships. Raw responses are
-   cached in the gitignored `cache/`.
-2. **Messy list** (`territory/messy/`). 25 rows in each of eight classes: exact legal name,
-   ticker or abbreviation, typo, subsidiary, private company with an LEI, non-US, duplicate
-   or parent-child pair, and no public match. Excluded companies never enter the universe
-   or the list. The split into training and held-out rows is by buying entity.
-3. **Resolution** (`territory/resolve/`). Hard keys first: a valid LEI, a website domain,
-   or a ticker that points at exactly one entity. Then Splink (Fellegi-Sunter, on DuckDB)
-   on name (with an initials level), country, and city. The model is supervised: m and u
-   are counted on training labels, one pair per row against the true entity's closest name
-   variant, with a pseudo-count of 1 per level. Each row's candidates are scored together,
-   so two near-identical candidate entities split the probability instead of both looking
-   certain. Each link stores its probability and its key path.
+   cached in the gitignored `cache/`. Entities on one Wikidata item are folded into one
+   canonical entity (`territory/resolve/twins.py`).
+2. **Messy lists** (`territory/messy/`). Eight difficulty classes: exact legal name, ticker
+   or abbreviation, typo, subsidiary, private company with an LEI, non-US, duplicate or
+   parent-child pair, and no public match. The main list (200 rows) is split into training
+   and development rows by buying entity. The evaluation list uses its own seed and shares
+   no company with the main list. Excluded companies never enter the universe or a list.
+3. **Resolution** (`territory/resolve/`). Hard keys first: a valid LEI, a website domain, or
+   a ticker that points at exactly one entity (a short ticker needs a second field that
+   agrees). Then Splink (Fellegi-Sunter, on DuckDB) on name (with an initials level),
+   country, and city. The model is supervised: m and u are counted on training labels, one
+   pair per row against the true entity's closest name variant, with a pseudo-count of 1 per
+   level. Each row's candidates are scored together, so two near-identical candidates split
+   the probability. Each link stores its probability and its key path.
 4. **Threshold** ([ADR 001](docs/adr/001-merge-threshold-cost.md)). A false merge costs 5
-   times a missed match (ASSUMPTION). The threshold minimizes expected cost on out-of-fold
-   scores of the training split (5 folds, grouped by buying entity). Ties go to the point
-   closest to the break-even threshold.
+   times a missed match (ASSUMPTION), so the break-even point is 5/6. The threshold moves
+   off it only when out-of-fold training scores (5 folds, grouped by buying entity) prove
+   the move pays, by a Wilson bound on the rows in between.
 5. **Roll-up** (`territory/resolve/rollup.py`). Linked rows roll up to their GLEIF ultimate
-   parent. Every original row is kept and flagged with the reason.
+   parent, using only relationships public by the as-of instant. Every original row is
+   kept and flagged with the reason.
 6. **Three scores** (`territory/scores/`). Coverage of five slots (identity, latest annual
    financials, leadership change in 12 months, any 8-K event in 90 days, hierarchy);
-   freshness of each covered slot against its source's cadence, including 10-K deadlines
-   by filer status; confidence as the weakest step from link to source. Scores use only
-   facts public by the as-of instant, checked with asofkit canaries.
+   freshness of each covered slot against its source's cadence, including 10-K and 20-F
+   deadlines; confidence as the weakest step from link to source. Scores use only facts
+   public by the as-of instant, checked with asofkit canaries.
 7. **Policy** ([ADR 002](docs/adr/002-seller-vs-ops-view.md)). Badge cutoffs are fit on
-   out-of-fold training scores and reported on the held-out split. A badge needs both the
-   training precision and the link's own confidence to reach its target. Below Medium, the
-   seller sees "Verify before quoting" and no facts.
-8. **Collect next** (`territory/backlog.py`). Missing and stale slots ranked by account
-   priority, exported to `exports/collect_next_backlog_SYNTHETIC.csv`.
+   out-of-fold training scores, never below their targets, and reported on the evaluation
+   list. A target counts as reached only when the 95% interval's lower bound reaches it.
+   Below Medium the seller sees "Verify before quoting" and no facts.
+8. **Collect next** (`territory/backlog.py`). Missing and stale slots, grouped by the action
+   that closes them and ranked by account priority, exported to
+   `exports/collect_next_backlog_SYNTHETIC.csv`.
+9. **Evaluation** (`territory/evaluate/`). Precision and recall with Wilson intervals; F1
+   with a bootstrap that resamples whole buying entities; calibration; the city-blanked
+   rerun. The pipeline never reads the evaluation labels; a test enforces it.
 
 Exports for other tools: `exports/thin_coverage_accounts.jsonl` (schema in
-`exports/thin_coverage_accounts.schema.json`): one record per thin or uncertain account
-with `raw_name`, `resolved_id_type`, `resolved_id`, `coverage`, `freshness`, `confidence`,
-`missing_slots`, `badge`, and `is_synthetic`.
+`exports/thin_coverage_accounts.schema.json`): one record per thin or uncertain account with
+`raw_name`, `resolved_id_type`, `resolved_id`, `coverage`, `freshness`, `confidence`,
+`missing_slots`, `badge`, and `is_synthetic`. The committed file is SYNTHETIC
+(`is_synthetic` is true on every record); its name is fixed by the export contract.
 
 More: [DATA_CARD.md](DATA_CARD.md), [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
 ## Reproduce
 
-Requires [uv](https://docs.astral.sh/uv/). Python 3.12 is pinned.
+Requires [uv](https://docs.astral.sh/uv/) 0.5.28 or newer. Python 3.12 is pinned.
 
 ```
 make sync        # install the locked environment
 make results     # offline: pipeline, RESULTS.md, README block, exports, site
-make ci          # lint, format check, tests (offline)
+make ci          # lint, format check, lock check, tests (offline)
 make data        # network: refetch the public slice into cache/ (SEC at 2 req/s)
 ```
+
+Resolve one typed name, offline:
+
+```
+make card NAME="Caterpilar Inc" COUNTRY=US
+```
+
+Score your own list, offline, with the committed model and policy:
+
+```
+make territory LIST=data/local/accounts.csv PRIORITY=data/local/priority.csv
+```
+
+The list needs an `account_name` column; `website`, `city`, `country`, `lei`, and `row_id`
+are used when present. The priority file is optional (`row_id`, `account_priority`).
+Output goes to `data/local/out/`. Git ignores `data/local/`, so your list and its results
+stay on your machine. The threshold and badge cutoffs were fit on SYNTHETIC labels, so the
+badges on your list are unmeasured until you label a sample of it.
 
 Set `SEC_USER_AGENT`, `GLEIF_USER_AGENT`, or `WIKIDATA_USER_AGENT` to declare your own
 User-Agent. The default is `territory-health/0.1 (open-source research prototype)`.

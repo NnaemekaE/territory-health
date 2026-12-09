@@ -7,7 +7,7 @@
 - Blocking: same first name token, same typo-tolerant skeleton of the first token, same
   initials of 2+ letters, or same second token.
 - Parameters are counted on the training split's known-by-construction labels (supervised
-  Fellegi-Sunter). No held-out label is used.
+  Fellegi-Sunter). No development or evaluation label is used.
   - m: one labelled pair per training row, the row and the name variant of its true entity
     closest to the typed name (`closest_variant_pairs`), because prediction also keeps the
     best variant per entity.
