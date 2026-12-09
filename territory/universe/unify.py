@@ -34,7 +34,7 @@ def load_public(public: Path = PUBLIC) -> dict[str, pd.DataFrame]:
     tables["sec_tickers"] = (
         objectify(pd.read_parquet(tick))
         if tick.exists()
-        else pd.DataFrame(columns=["cik", "ticker", "title"])
+        else pd.DataFrame(columns=["cik", "ticker", "title", "retrieved_at"])
     )
     return tables
 
@@ -100,9 +100,11 @@ def build_universe(t: dict[str, pd.DataFrame]) -> pd.DataFrame:
     tick = t.get("sec_tickers", pd.DataFrame(columns=["cik", "ticker", "title"]))
     tickers_of: dict[str, list[str]] = defaultdict(list)
     title_of: dict[str, str] = {}
+    ticker_at: dict[str, Any] = {}
     for r in tick.to_dict("records"):
         tickers_of[r["cik"]].append(r["ticker"])
         title_of.setdefault(r["cik"], r["title"])
+        ticker_at.setdefault(r["cik"], r.get("retrieved_at", pd.NaT))
         _ = by_cik[r["cik"]]
 
     # LEI -> CIK, one owner per LEI (the lowest CIK when Wikidata gives several).
@@ -177,6 +179,7 @@ def build_universe(t: dict[str, pd.DataFrame]) -> pd.DataFrame:
                 g=g,
                 ult_parent=ult_parent.get(lei) if lei else None,
                 rel=rel_by_child.get(lei) if lei else None,
+                ticker_retrieved_at=ticker_at.get(cik, pd.NaT),
             )
         )
 
@@ -249,6 +252,7 @@ def _row(
     g: pd.Series | None,
     ult_parent: str | None,
     rel: dict[str, Any] | None,
+    ticker_retrieved_at: Any = pd.NaT,
 ) -> dict[str, Any]:
     if g is None:
         link_kind = "no_lei"
@@ -276,7 +280,8 @@ def _row(
         "filer_status": sec["filer_status"] if sec is not None else None,
         "fiscal_year_end": sec["fiscal_year_end"] if sec is not None else None,
         "entity_type": sec["entity_type"] if sec is not None else None,
-        "sec_retrieved_at": sec["retrieved_at"] if sec is not None else pd.NaT,
+        # The submissions snapshot for pool companies; the ticker file for the rest.
+        "sec_retrieved_at": sec["retrieved_at"] if sec is not None else ticker_retrieved_at,
         "gleif_role": g["slice_role"] if g is not None else None,
         "gleif_category": g["category"] if g is not None else None,
         "gleif_registration_status": g["registration_status"] if g is not None else None,

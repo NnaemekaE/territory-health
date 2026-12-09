@@ -451,6 +451,9 @@ def build(refresh: bool = False) -> dict[str, Any]:
         "sec": {
             "ticker_file_url": sec.TICKER_FILE_URL,
             "ticker_file_outcome": s["ticker_file_outcome"],
+            "ticker_file_retrieved_at": None
+            if s["ticker_file"] is None
+            else str(s["ticker_file"]["retrieved_at"].max()),
             "pool_requested": len(pool),
             "pool_missing_submissions": s["missing"],
             "companies_written": int(len(sec_ids)),

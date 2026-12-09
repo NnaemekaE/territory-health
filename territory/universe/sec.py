@@ -53,13 +53,21 @@ def make_client(offline: bool | None = None, refresh: bool = False) -> EdgarClie
 
 
 def try_ticker_file(client: EdgarClient) -> tuple[str, pd.DataFrame | None]:
-    """Return (outcome, frame). The frame is None when the SEC refuses the request."""
+    """Return (outcome, frame). The frame is None when the SEC refuses the request.
+
+    Every row carries the file's retrieval time, which the identity freshness rule reads for
+    registrants known only from this file."""
     try:
-        data, _ = client.get_json(TICKER_FILE_URL)
+        data, retrieved_at = client.get_json(TICKER_FILE_URL)
     except EdgarError as exc:
         return f"refused: {type(exc).__name__}: {str(exc)[:160]}", None
     rows = [
-        {"cik": cik10(v["cik_str"]), "ticker": str(v["ticker"]).upper(), "title": v["title"]}
+        {
+            "cik": cik10(v["cik_str"]),
+            "ticker": str(v["ticker"]).upper(),
+            "title": v["title"],
+            "retrieved_at": retrieved_at,
+        }
         for v in data.values()
     ]
     return "ok", pd.DataFrame(rows)

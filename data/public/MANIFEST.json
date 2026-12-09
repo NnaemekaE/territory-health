@@ -31,7 +31,7 @@
     },
     "sec_tickers.parquet": {
       "rows": 10335,
-      "sha256": "4bce6c355aa836d6e20561aec6318bb6fe1c25393c94221be3963985c439afc9"
+      "sha256": "ea778d9c678d85d383bfb04e0323852d4fad604f52bbeceff7ff004259b454e6"
     },
     "wikidata_items.parquet": {
       "rows": 3933,
@@ -165,6 +165,7 @@
     ],
     "pool_requested": 400,
     "ticker_file_outcome": "ok",
+    "ticker_file_retrieved_at": "2026-12-08 23:01:39.049350+00:00",
     "ticker_file_url": "https://www.sec.gov/files/company_tickers.json"
   },
   "seed": 20261208,
