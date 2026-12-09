@@ -4,7 +4,7 @@ UV_RUN := uv run --frozen
 # the machine. Only `make data` reaches the network.
 OFFLINE := ASOFKIT_OFFLINE=1 TERRITORY_OFFLINE=1
 
-.PHONY: sync lint format format-check test universe messy pipeline results site card data ci
+.PHONY: sync lint format format-check lock-check test universe messy pipeline results card data ci
 
 sync:
 	uv sync --locked
@@ -18,6 +18,11 @@ format:
 format-check:
 	$(UV_RUN) ruff format --check .
 
+# uv.lock agrees with pyproject.toml (no resolution, no network).
+lock-check:
+	uv lock --locked --offline
+
+# Property tests use the derandomized "ci" Hypothesis profile (conftest.py).
 test:
 	$(OFFLINE) $(UV_RUN) pytest
 
@@ -43,6 +48,9 @@ results:
 
 # Resolve one typed name, e.g. make card NAME="Caterpilar Inc" COUNTRY=US
 card:
+ifndef NAME
+	$(error usage: make card NAME="Caterpilar Inc" [COUNTRY=US])
+endif
 	$(OFFLINE) $(UV_RUN) python -m territory.card "$(NAME)" --country "$(COUNTRY)"
 
-ci: lint format-check test
+ci: lint format-check lock-check test

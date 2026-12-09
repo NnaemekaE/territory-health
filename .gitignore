@@ -7,7 +7,10 @@ __pycache__/
 .ruff_cache/
 .hypothesis/
 build/
-# A user's own CRM territory list stays local.
+# A user's own CRM territory list, and its scored output, stay local.
 data/local/
 *.local.csv
+# Local environment settings (for example a SEC User-Agent with a contact address).
+.env
+.envrc
 .DS_Store

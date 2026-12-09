@@ -16,6 +16,10 @@ dependencies = [
     "splink>=4.0",
 ]
 
+[tool.uv]
+# The lock file was written by uv 0.5.28; older versions may resolve it differently.
+required-version = ">=0.5.28"
+
 [tool.uv.sources]
 asofkit = { path = "vendor/asofkit" }
 
@@ -27,7 +31,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

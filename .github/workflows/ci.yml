@@ -15,8 +15,11 @@ jobs:
       # committed data, and any uncached request fails.
       ASOFKIT_OFFLINE: "1"
       TERRITORY_OFFLINE: "1"
+      # Property tests run the same examples on every machine (conftest.py).
+      HYPOTHESIS_PROFILE: ci
+      TZ: UTC
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.5.28"
@@ -28,5 +31,7 @@ jobs:
         run: make lint
       - name: Format check
         run: make format-check
+      - name: Lock file matches pyproject.toml
+        run: make lock-check
       - name: Tests (vendored asofkit, pipeline determinism, README/RESULTS drift, text hygiene)
         run: make test
