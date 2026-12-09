@@ -257,8 +257,8 @@ Backlog lines: 329. Thin-coverage export rows: 128.
    that closes them and ranked by account priority, exported to
    `exports/collect_next_backlog_SYNTHETIC.csv`.
 9. **Evaluation** (`territory/evaluate/`). Precision and recall with Wilson intervals; F1
-   with a bootstrap that resamples whole buying entities; calibration; the city-blanked
-   rerun. The pipeline never reads the evaluation labels; a test enforces it.
+   with a bootstrap that resamples whole buying entities, widened to the F1 of the Wilson
+   bounds when every row is right; calibration; the city-blanked rerun. The pipeline never reads the evaluation labels; a test enforces it.
 
 Exports for other tools: `exports/thin_coverage_accounts.jsonl` (schema in
 `exports/thin_coverage_accounts.schema.json`): one record per thin or uncertain account with

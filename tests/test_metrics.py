@@ -70,3 +70,19 @@ def test_cluster_bootstrap_resamples_whole_groups() -> None:
     assert rows.f1 == grouped.f1
     assert grouped.f1_ci[1] - grouped.f1_ci[0] >= rows.f1_ci[1] - rows.f1_ci[0]
     assert grouped.f1_ci[1] == 1.0  # a resample can leave the wrong company out entirely
+
+
+def test_f1_interval_does_not_collapse_when_every_row_is_right() -> None:
+    # 12 rows, all accepted and right: a bootstrap alone gives (1, 1).
+    df = pd.DataFrame(
+        {
+            "accepted": [True] * 12,
+            "pred_entity_id": [f"e{i}" for i in range(12)],
+            "true_entity_id": [f"e{i}" for i in range(12)],
+        }
+    )
+    r = prf(df, seed=1, n_boot=200)
+    assert r.f1 == 1.0 and r.f1_ci[1] == 1.0
+    p_lo, r_lo = r.precision_ci[0], r.recall_ci[0]
+    assert abs(r.f1_ci[0] - 2 * p_lo * r_lo / (p_lo + r_lo)) < 1e-12
+    assert r.f1_ci[0] < 0.9

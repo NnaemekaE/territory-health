@@ -314,7 +314,9 @@ def results_block(ev: Evaluation | None = None) -> str:
         f"### Entity resolution on the evaluation list (MEASURED, {e.rows} SYNTHETIC rows)",
         "",
         "Labels are known by construction, not hand-annotated. 95% Wilson intervals for "
-        "precision and recall; 95% bootstrap interval for F1, resampling whole buying entities.",
+        "precision and recall. The F1 interval is the wider of a 95% bootstrap that resamples "
+        "whole buying entities and the F1 of the precision and recall Wilson bounds, so it does "
+        "not shrink to a point when every row is right.",
         "",
         *prf_lines([*e.by_class.to_dict("records"), e.overall]),
         "",

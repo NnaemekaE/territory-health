@@ -3,7 +3,9 @@
 - Precision and recall carry Wilson score intervals (95%).
 - F1 carries a seeded percentile bootstrap interval (95%, 2,000 resamples). When groups are
   given (the true buying entity of each row), the bootstrap resamples whole groups, because
-  rows of one company (duplicates, a parent and its subsidiary) are not independent.
+  rows of one company (duplicates, a parent and its subsidiary) are not independent. A
+  bootstrap collapses to one point when every row is right, so the reported F1 interval is
+  the wider of the bootstrap interval and the F1 of the precision and recall Wilson bounds.
 - Calibration compares the top candidate's link probability with whether that candidate is
   the true entity, in fixed bins, with the Brier score and expected calibration error.
 """
@@ -64,6 +66,10 @@ def _f1(matchable: int, accepted: int, correct: int) -> float:
     return 0.0 if p + r == 0 else 2 * p * r / (p + r)
 
 
+def _harmonic(p: float, r: float) -> float:
+    return 0.0 if p + r == 0 else 2 * p * r / (p + r)
+
+
 def prf(df: pd.DataFrame, seed: int, n_boot: int = 2000, groups: str | None = None) -> PRF:
     """df columns: accepted (bool), pred_entity_id, true_entity_id ('' when none), and the
     `groups` column when given (resampling unit for the F1 bootstrap; rows are the unit
@@ -97,6 +103,12 @@ def prf(df: pd.DataFrame, seed: int, n_boot: int = 2000, groups: str | None = No
         if boots
         else (math.nan, math.nan)
     )
+    p_ci, r_ci = wilson(correct, accepted), wilson(correct, matchable)
+    if boots and not any(math.isnan(x) for x in (*p_ci, *r_ci)):
+        f1_ci = (
+            min(f1_ci[0], _harmonic(p_ci[0], r_ci[0])),
+            max(f1_ci[1], _harmonic(p_ci[1], r_ci[1])),
+        )
     return PRF(
         n_rows=n,
         n_matchable=matchable,
@@ -104,9 +116,9 @@ def prf(df: pd.DataFrame, seed: int, n_boot: int = 2000, groups: str | None = No
         correct=correct,
         false_merges=fm,
         precision=p,
-        precision_ci=wilson(correct, accepted),
+        precision_ci=p_ci,
         recall=r,
-        recall_ci=wilson(correct, matchable),
+        recall_ci=r_ci,
         f1=f1,
         f1_ci=f1_ci,
     )
