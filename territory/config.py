@@ -57,6 +57,14 @@ DIFFICULTY_CLASSES = (
 )
 TRAIN_SHARE = 0.5  # half the rows fit the model and choose cutoffs; half are held out
 
+# Fellegi-Sunter m and u probabilities: pseudo-count added to every comparison level before
+# dividing, so a level no labelled pair fell into (for example a country mismatch among true
+# matches) gets a small probability instead of zero.
+M_SMOOTHING = 1.0
+# Folds for out-of-fold scores on the training split; the threshold and the badge cutoffs are
+# chosen on those scores, never on in-sample ones.
+OOF_FOLDS = 5
+
 # Threshold ADR: a false merge costs this many times a missed match.
 COST_FALSE_MERGE = 5.0
 COST_MISSED_MATCH = 1.0

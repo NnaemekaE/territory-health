@@ -20,7 +20,7 @@ from typing import Any
 import pandas as pd
 
 from territory.config import AS_OF, DERIVED
-from territory.pipeline import MODEL_FILE, POLICY_FILE
+from territory.pipeline import MODEL_FILE, POLICY_FILE, top_candidates
 from territory.resolve.keys import hard_key_links
 from territory.resolve.prepare import messy_features, universe_records
 from territory.resolve.splink_model import BLOCKING_RULE_NAMES, load_model, predict
@@ -123,11 +123,10 @@ def resolve_one(
         eid, prob = hk["entity_id"].iloc[0], pol_doc["key_paths"][path]["probability"]
     else:
         right = universe_records(uni)
-        pred = predict(left, right, model)
-        if len(pred):
-            ent_of = dict(zip(right["unique_id"], right["entity_id"], strict=True))
-            top = pred.iloc[0]
-            eid, prob = ent_of[top["unique_id_r"]], float(top["match_probability"])
+        cands = top_candidates(predict(left, right, model), right, k=1)
+        if len(cands):
+            top = cands.iloc[0]
+            eid, prob = top["entity_id"], float(top["link_probability"])
             path = f"splink: {BLOCKING_RULE_NAMES[int(top['match_key'])]}"
         else:
             eid, prob, path = None, None, "none: no candidate in any block"

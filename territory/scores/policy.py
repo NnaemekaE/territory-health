@@ -1,11 +1,15 @@
 """The confidence policy: one badge and one instruction per account for the seller.
 
-Cutoffs are set on the training split and checked on the held-out split:
-- High: confidence at or above the lowest cutoff whose training precision is at least
-  TARGET_PRECISION_HIGH (with at least MIN_N accepted rows above it).
-- Medium: confidence at or above the merge threshold and the lowest cutoff whose training
-  precision is at least TARGET_PRECISION_MEDIUM.
-- Below Medium the seller sees "Verify before quoting" and no facts (the abstain rule).
+Cutoffs are set on out-of-fold scores of the training split and checked on the held-out
+split:
+- High: an accepted link with confidence at or above TARGET_PRECISION_HIGH and at or above
+  the lowest cutoff whose training precision is at least TARGET_PRECISION_HIGH (with at
+  least MIN_N accepted rows above it).
+- Medium: the same with TARGET_PRECISION_MEDIUM. Requiring the confidence itself to reach
+  the target means a badge never promises more than the link's own probability does.
+- Below Medium the seller sees "Verify before quoting" and no facts (the abstain rule). That
+  covers an accepted link whose confidence is too low and a best candidate below the merge
+  threshold but at or above NOT_FOUND_FLOOR.
 - When the best candidate is below NOT_FOUND_FLOOR, the record starts empty.
 
 The held-out split then reports the observed precision of each badge with a Wilson interval,
@@ -47,8 +51,9 @@ class Policy:
 def _lowest_cutoff(df: pd.DataFrame, target: float, floor: float) -> float:
     """Lowest confidence c >= floor such that rows with confidence >= c have precision >= target.
 
+    Candidates are the floor itself and every observed confidence above it.
     df: confidence, correct (bool), restricted to rows whose link is shown (accepted)."""
-    cands = sorted({float(c) for c in df["confidence"] if c >= floor})
+    cands = sorted({float(floor)} | {float(c) for c in df["confidence"] if c >= floor})
     for c in cands:
         sel = df[df["confidence"] >= c]
         if len(sel) >= MIN_N and sel["correct"].mean() >= target:
@@ -57,10 +62,17 @@ def _lowest_cutoff(df: pd.DataFrame, target: float, floor: float) -> float:
 
 
 def fit_policy(train: pd.DataFrame, merge_threshold: float) -> Policy:
-    """train: confidence, correct, accepted (one row per training account)."""
+    """train: confidence, correct, accepted (one row per training account).
+
+    A badge never promises more than either piece of evidence supports: the cutoff is the
+    higher of (a) the lowest confidence whose training rows reach the badge's precision target
+    and (b) the target itself. So a link the model rates at 0.70 is never High or Medium, even
+    when every training link above 0.70 happened to be right."""
     shown = train[train["accepted"]]
-    medium = _lowest_cutoff(shown, TARGET_PRECISION_MEDIUM, merge_threshold)
-    high = _lowest_cutoff(shown, TARGET_PRECISION_HIGH, merge_threshold)
+    medium = max(
+        _lowest_cutoff(shown, TARGET_PRECISION_MEDIUM, merge_threshold), TARGET_PRECISION_MEDIUM
+    )
+    high = max(_lowest_cutoff(shown, TARGET_PRECISION_HIGH, merge_threshold), TARGET_PRECISION_HIGH)
     if medium == math.inf:
         medium = high
     return Policy(high, medium, merge_threshold, TARGET_PRECISION_HIGH, TARGET_PRECISION_MEDIUM)
@@ -71,7 +83,7 @@ def badge(confidence: float, accepted: bool, top_probability: float | None, poli
         return HIGH
     if accepted and confidence >= policy.medium_cutoff:
         return MEDIUM
-    if (
+    if accepted or (
         top_probability is not None
         and not math.isnan(top_probability)
         and (top_probability >= NOT_FOUND_FLOOR)

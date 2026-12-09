@@ -35,13 +35,15 @@ def looks_like_domain(name: str) -> str | None:
 def _common(name: str) -> dict[str, object]:
     norm = normalize_name(name)
     toks = norm.split()
+    inits = initials(name)
     return {
         "name_norm": norm or None,
         "name_tokens": sorted(set(toks)) or None,
         "first_token": toks[0] if toks else None,
         "second_token": toks[1] if len(toks) > 1 else None,
         "skeleton": skeleton(toks[0]) if toks else None,
-        "initials": initials(name) or None,
+        # One letter says nothing about a match, so it is missing, not a disagreement.
+        "initials": inits if len(inits) >= 2 else None,
     }
 
 

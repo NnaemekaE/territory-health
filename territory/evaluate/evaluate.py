@@ -15,7 +15,6 @@ import pandas as pd
 from territory.config import (
     COST_FALSE_MERGE,
     COST_MISSED_MATCH,
-    COST_RATIOS_FOR_SENSITIVITY,
     DERIVED,
     DIFFICULTY_CLASSES,
     SEED,
@@ -24,7 +23,7 @@ from territory.evaluate.metrics import calibration, prf
 from territory.messy.generate import load_labels
 from territory.pipeline import ACCOUNTS_FILE, POLICY_FILE
 from territory.resolve.rollup import rollup, true_distinct_buying_entities
-from territory.resolve.threshold import choose_threshold, outcomes
+from territory.resolve.threshold import outcomes
 from territory.scores.policy import Policy, evaluate_policy
 from territory.universe.unify import load_universe
 
@@ -38,6 +37,7 @@ class Evaluation:
     ece: float
     threshold: dict[str, Any]
     sensitivity: pd.DataFrame
+    break_even: dict[str, Any]
     rollup: dict[str, Any]
     policy_table: pd.DataFrame
     policy: dict[str, Any]
@@ -82,7 +82,6 @@ def evaluate() -> Evaluation:
     df = load_joined()
     policy_doc = json.loads((DERIVED / POLICY_FILE).read_text("utf-8"))
     held = df[df["split"] == "heldout"]
-    train = df[df["split"] == "train"]
 
     rows = [
         _prf_row(c, held[held["difficulty_class"] == c], SEED + i)
@@ -98,23 +97,32 @@ def evaluate() -> Evaluation:
     )
     cal, brier, ece = calibration(cal_in)
 
-    tlinks = train.assign(pred_entity_id=train["pred_entity_id"].replace("", None))
+    # Thresholds per cost ratio were chosen by the pipeline on out-of-fold training scores;
+    # here they are applied to the held-out rows.
+    hl = held.assign(pred_entity_id=held["pred_entity_id"].replace("", None))
     sens = []
-    for ratio in COST_RATIOS_FOR_SENSITIVITY:
-        ch = choose_threshold(tlinks, ratio, 1.0)
-        hl = held.assign(pred_entity_id=held["pred_entity_id"].replace("", None))
-        fm, mm = outcomes(hl, ch.threshold)
+    for ch in policy_doc["threshold_sensitivity"]:
+        fm, mm = outcomes(hl, ch["threshold"])
         sens.append(
             {
-                "ratio": ratio,
-                "threshold": ch.threshold,
-                "theoretical": ch.theoretical,
-                "train_false_merges": ch.false_merges,
-                "train_missed": ch.missed_matches,
+                "ratio": ch["ratio"],
+                "threshold": ch["threshold"],
+                "theoretical": ch["theoretical"],
+                "train_false_merges": ch["false_merges"],
+                "train_missed": ch["missed_matches"],
                 "heldout_false_merges": fm,
                 "heldout_missed": mm,
             }
         )
+    be = policy_doc["break_even_comparison"]
+    be_fm, be_mm = outcomes(hl, be["threshold"])
+    break_even_row = {
+        "threshold": be["threshold"],
+        "train_false_merges": be["false_merges"],
+        "train_missed": be["missed_matches"],
+        "heldout_false_merges": be_fm,
+        "heldout_missed": be_mm,
+    }
     sensitivity = pd.DataFrame(sens)
 
     uni = load_universe()
@@ -162,6 +170,7 @@ def evaluate() -> Evaluation:
         ece=ece,
         threshold=thr,
         sensitivity=sensitivity,
+        break_even=break_even_row,
         rollup=rollup_info,
         policy_table=policy_table,
         policy=policy_doc["policy"],

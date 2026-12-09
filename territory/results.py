@@ -68,6 +68,11 @@ def f3(x) -> str:
     return f"{float(x):.3f}"
 
 
+def count(n: int, one: str, many: str | None = None) -> str:
+    """'1 false merge', '2 false merges'."""
+    return f"{n} {one if n == 1 else (many or one + 's')}"
+
+
 def ci(lo, hi) -> str:
     if lo is None or (isinstance(lo, float) and math.isnan(lo)):
         return "n/a"
@@ -145,7 +150,7 @@ def results_block(ev: Evaluation | None = None) -> str:
         "| Item | Value |",
         "|---|---|",
         f"| Rows in the messy list (8 classes of 25) | {r['rows']} |",
-        f"| Rows resolved (link shown at or above the threshold) | {r['resolved_rows']} |",
+        f"| Rows resolved (link accepted at or above the threshold) | {r['resolved_rows']} |",
         f"| Buying entities among resolved rows | {r['resolved_buying_entities']} |",
         f"| Unresolved rows, counted one account each | {r['unresolved_rows']} |",
         f"| Distinct buying entities (resolved plus unresolved) | {r['distinct_buying_entities']} |",  # noqa: E501
@@ -161,12 +166,14 @@ def results_block(ev: Evaluation | None = None) -> str:
         f"{r['unresolved_rows_without_public_financial_source']} |",
         "",
         *universe_lines(),
-        "### Merge threshold (ADR 001; chosen on the training split)",
+        "### Merge threshold (ADR 001; chosen on out-of-fold training scores)",
         "",
         f"A false merge costs {COST_FALSE_MERGE:g} times a missed match (ASSUMPTION). "
         f"Chosen threshold: {f3(t['threshold'])} (break-even for calibrated probabilities: "
-        f"{f3(t['theoretical'])}). Training split at that threshold: {t['false_merges']} false "
-        f"merges, {t['missed_matches']} missed matches, expected cost {t['cost']:g}.",
+        f"{f3(t['theoretical'])}). Training split, out-of-fold, at that threshold: "
+        f"{count(t['false_merges'], 'false merge')}, "
+        f"{count(t['missed_matches'], 'missed match', 'missed matches')}, "
+        f"expected cost {t['cost']:g}.",
         "",
         "| Cost ratio | Threshold | Train false merges | Train missed | "
         "Held-out false merges | Held-out missed |",
@@ -177,6 +184,12 @@ def results_block(ev: Evaluation | None = None) -> str:
             f"| {s['ratio']:g}:1 | {f3(s['threshold'])} | {s['train_false_merges']} | "
             f"{s['train_missed']} | {s['heldout_false_merges']} | {s['heldout_missed']} |"
         )
+    be = ev.break_even
+    lines.append(
+        f"| {COST_FALSE_MERGE:g}:1, break-even point, not used (comparison only) | "
+        f"{f3(be['threshold'])} | {be['train_false_merges']} | {be['train_missed']} | "
+        f"{be['heldout_false_merges']} | {be['heldout_missed']} |"
+    )
     kp = ev.key_paths
     lines += [
         "",
@@ -192,7 +205,7 @@ def results_block(ev: Evaluation | None = None) -> str:
         "Labels are known by construction, not hand-annotated. 95% Wilson intervals for "
         "precision and recall; 95% bootstrap interval for F1.",
         "",
-        "| Class | n | Links shown | Correct | False merges | Precision (CI) | Recall (CI) | F1 (CI) |",  # noqa: E501
+        "| Class | n | Links accepted | Correct | False merges | Precision (CI) | Recall (CI) | F1 (CI) |",  # noqa: E501
         "|---|---|---|---|---|---|---|---|",
     ]
     for c in [*ev.by_class.to_dict("records"), ev.overall]:

@@ -31,12 +31,29 @@ def test_lei_check_digits() -> None:
     st.integers(min_value=0, max_value=19),
     st.sampled_from(ALNUM),
 )
-def test_any_single_substitution_breaks_the_check(prefix: str, pos: int, ch: str) -> None:
+def test_same_kind_substitution_breaks_the_check(prefix: str, pos: int, ch: str) -> None:
+    """ISO 7064 MOD 97-10 catches every digit-for-digit and letter-for-letter substitution.
+
+    A letter expands to two digits before the check, so swapping a digit for a letter shifts
+    every later digit, and that case is not guaranteed to be caught. The property is stated
+    only where the arithmetic guarantees it.
+    """
     lei = with_check_digits(prefix)
     assert lei_is_valid(lei)
+    if ch.isdigit() != lei[pos].isdigit():
+        return
     mutated = lei[:pos] + ch + lei[pos + 1 :]
     if mutated != lei:
         assert not lei_is_valid(mutated)
+
+
+def test_a_digit_for_letter_swap_can_pass_the_check() -> None:
+    # The counterexample hypothesis found. A valid check alone does not prove a typed LEI is
+    # the intended one, which is one reason a hard LEI key must also exist in the universe.
+    lei = with_check_digits("JH1590000000000000")
+    swapped = lei[:4] + "J" + lei[5:]
+    assert swapped != lei
+    assert lei_is_valid(lei) and lei_is_valid(swapped)
 
 
 def _uni() -> pd.DataFrame:

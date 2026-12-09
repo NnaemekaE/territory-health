@@ -129,6 +129,9 @@ def render(ev: Evaluation, sha: str) -> str:
         overall=_scrub(ev.overall),
         policy_rows=_scrub(ev.policy_table.to_dict("records")),
         sensitivity=_scrub(ev.sensitivity.to_dict("records")),
+        chosen_row=_scrub(
+            ev.sensitivity[ev.sensitivity["ratio"] == ev.threshold["ratio"]].to_dict("records")[0]
+        ),
         rows=_scrub(rows),
         n_rows=len(acc),
         table_rows=len(rows),

@@ -34,6 +34,13 @@ def test_fit_policy_without_any_qualifying_cutoff() -> None:
     assert math.isinf(pol.high_cutoff) and math.isinf(pol.medium_cutoff)
 
 
+def test_fit_policy_never_promises_more_than_the_confidence() -> None:
+    # Every training link is right, but a link rated 0.40 is not a "High" link.
+    train = pd.DataFrame({"confidence": [0.4] * 30, "correct": True, "accepted": True})
+    pol = fit_policy(train, merge_threshold=0.3)
+    assert pol.high_cutoff == 0.95 and pol.medium_cutoff == 0.80
+
+
 def test_badges() -> None:
     pol = Policy(0.95, 0.8, 0.6, 0.95, 0.8)
     assert badge(0.97, True, 0.97, pol) == HIGH
@@ -41,6 +48,12 @@ def test_badges() -> None:
     assert badge(0.97, False, 0.55, pol) == VERIFY  # below the merge threshold: no facts
     assert badge(0.0, False, 0.2, pol) == NOT_FOUND
     assert badge(0.0, False, None, pol) == NOT_FOUND
+
+
+def test_an_accepted_link_below_medium_is_never_no_public_match() -> None:
+    pol = Policy(0.95, 0.8, 0.3, 0.95, 0.8)
+    assert badge(0.45, True, 0.45, pol) == VERIFY
+    assert badge(0.35, True, 0.35, pol) == VERIFY  # below the 0.5 floor, but a link exists
 
 
 def test_evaluate_policy_reports_every_badge() -> None:

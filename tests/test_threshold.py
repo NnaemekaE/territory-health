@@ -53,4 +53,36 @@ def test_choice_is_the_curve_minimum(rows, ratio) -> None:
     assert ordered["false_merges"].is_monotonic_decreasing
     assert ordered["missed_matches"].is_monotonic_increasing
     ties = curve[curve["cost"] == choice.cost]
-    assert choice.threshold == ties["threshold"].max()
+    gaps = (ties["threshold"] - choice.theoretical).abs()
+    assert abs(choice.threshold - choice.theoretical) == gaps.min()
+    assert choice.threshold == ties[gaps == gaps.min()]["threshold"].max()
+
+
+def test_no_reason_to_move_means_break_even() -> None:
+    # Every candidate far from the break-even point is right or clearly wrong, so the whole
+    # stretch around 5/6 costs the same and the threshold is the break-even point itself.
+    links = pd.DataFrame(
+        {
+            "pred_entity_id": ["a", "b", "c"],
+            "probability": [0.99, 0.97, 0.10],
+            "true_entity_id": ["a", "b", ""],
+        }
+    )
+    choice = choose_threshold(links, 5.0, 1.0)
+    assert choice.cost == 0
+    assert abs(choice.threshold - 5 / 6) < 1e-12
+
+
+def test_data_moves_the_threshold_only_as_far_as_needed() -> None:
+    # A right link at 0.40 is worth accepting (no wrong link above 0.10), so the threshold
+    # drops from 5/6 to 0.40 exactly, the top of the flat stretch (0.10, 0.40].
+    links = pd.DataFrame(
+        {
+            "pred_entity_id": ["a", "b", "c"],
+            "probability": [0.99, 0.40, 0.10],
+            "true_entity_id": ["a", "b", ""],
+        }
+    )
+    choice = choose_threshold(links, 5.0, 1.0)
+    assert (choice.false_merges, choice.missed_matches) == (0, 0)
+    assert choice.threshold == 0.40

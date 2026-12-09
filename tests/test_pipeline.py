@@ -53,3 +53,37 @@ def test_scores_are_separate_and_bounded(rerun) -> None:
         assert acc[col].between(0, 1).all(), col
     fr = acc["freshness"].dropna()
     assert fr.between(0, 1).all()
+
+
+def test_out_of_fold_scores_exist_only_for_training_rows(rerun) -> None:
+    acc = rerun.accounts
+    held = acc[acc["split"] == "heldout"]
+    assert held["oof_probability"].isna().all() and held["oof_pred_entity_id"].isna().all()
+    train = acc[acc["split"] == "train"]
+    hard = train["key_path"].str.startswith("hard:")
+    assert train.loc[hard, "oof_probability"].equals(train.loc[hard, "probability"])
+    scored = train[~hard & train["pred_entity_id"].notna()]
+    assert scored["oof_probability"].notna().all()
+
+
+def test_policy_never_shows_facts_below_its_targets(rerun) -> None:
+    acc, pol = rerun.accounts, rerun.policy["policy"]
+    assert pol["high_cutoff"] >= pol["target_high"]
+    assert pol["medium_cutoff"] >= pol["target_medium"]
+    shown = acc[acc["badge"].isin(["High", "Medium"])]
+    assert (shown["confidence"] >= pol["medium_cutoff"] - 1e-6).all()
+    below = acc[acc["accepted"] & ~acc["badge"].isin(["High", "Medium"])]
+    assert below["badge"].eq("Verify before quoting").all()
+
+
+def test_sensitivity_row_at_the_cost_ratio_matches_the_accepted_links() -> None:
+    from territory.config import COST_FALSE_MERGE
+    from territory.evaluate.evaluate import evaluate, load_joined
+
+    ev = evaluate()
+    held = load_joined().query("split == 'heldout'")
+    row = ev.sensitivity[ev.sensitivity["ratio"] == COST_FALSE_MERGE].iloc[0]
+    assert row["threshold"] == ev.threshold["threshold"]
+    correct = held["accepted"] & (held["pred_entity_id"] == held["true_entity_id"])
+    assert row["heldout_false_merges"] == int((held["accepted"] & ~correct).sum())
+    assert row["heldout_missed"] == int(((held["true_entity_id"] != "") & ~correct).sum())

@@ -137,7 +137,7 @@
 <h2>Entity resolution (held-out split, MEASURED)</h2>
 <div class="grid2">
 <div class="box">
-<p><b>Merge threshold {{ ev.threshold.threshold|num(3) }}</b>, chosen on the training split to minimize expected cost when a false merge costs {{ ev.threshold.cost_false_merge|num(0) }} times a missed match (ASSUMPTION). With calibrated probabilities the break-even point would be {{ ev.threshold.theoretical|num(3) }}. A false merge puts the right facts on the wrong account, so it costs more than a record that starts empty.</p>
+<p><b>Merge threshold {{ ev.threshold.threshold|num(3) }}</b>, chosen on out-of-fold scores of the training split to minimize expected cost when a false merge costs {{ ev.threshold.cost_false_merge|num(0) }} times a missed match (ASSUMPTION). With calibrated probabilities the break-even point would be {{ ev.threshold.theoretical|num(3) }}. At that point the held-out split would have {{ ev.break_even.heldout_false_merges }} false merges and {{ ev.break_even.heldout_missed }} missed matches, against {{ chosen_row.heldout_false_merges }} and {{ chosen_row.heldout_missed }} at the chosen threshold (comparison only; the threshold was not changed after this was seen). A false merge puts the right facts on the wrong account, so it costs more than a record that starts empty.</p>
 <table>
 <thead><tr><th>Class</th><th class="n">n</th><th class="n">Precision (95% CI)</th><th class="n">Recall (95% CI)</th><th class="n">F1 (95% CI)</th></tr></thead>
 <tbody>

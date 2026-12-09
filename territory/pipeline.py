@@ -13,13 +13,16 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from territory.config import (
     AS_OF,
     COST_FALSE_MERGE,
     COST_MISSED_MATCH,
+    COST_RATIOS_FOR_SENSITIVITY,
     DERIVED,
+    OOF_FOLDS,
     SEED,
 )
 from territory.frames import nonempty, objectify
@@ -27,8 +30,15 @@ from territory.messy.generate import load_labels, load_messy, load_priority
 from territory.resolve.keys import hard_key_links, key_path_probabilities
 from territory.resolve.prepare import messy_features, universe_records
 from territory.resolve.rollup import rollup
-from territory.resolve.splink_model import BLOCKING_RULE_NAMES, predict, save_model, train
-from territory.resolve.threshold import choose_threshold
+from territory.resolve.splink_model import (
+    BLOCKING_RULE_NAMES,
+    closest_variant_pairs,
+    one_match_probabilities,
+    predict,
+    save_model,
+    train,
+)
+from territory.resolve.threshold import choose_threshold, outcomes
 from territory.scores.confidence import confidence
 from territory.scores.coverage import coverage
 from territory.scores.freshness import add_freshness, freshness
@@ -59,33 +69,29 @@ def _round(x: float | None, nd: int = 6) -> float | None:
     return round(float(x), nd)
 
 
-def score_links(
-    left: pd.DataFrame, right: pd.DataFrame, uni: pd.DataFrame, labels: pd.DataFrame
-) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any], dict[str, Any]]:
-    """Hard keys, then Splink on the rest. Returns (links, candidates, model, key paths)."""
-    hk = hard_key_links(left, uni)
-    kp = key_path_probabilities(hk, labels)
-    split = dict(zip(labels["row_id"], labels["split"], strict=True))
-    truth = dict(zip(labels["row_id"], labels["true_entity_id"], strict=True))
+CANDIDATE_COLUMNS = [
+    "row_id",
+    "rank",
+    "entity_id",
+    "link_probability",
+    "pairwise_probability",
+    "match_weight",
+    "match_key",
+]
 
-    residual = left[~left["row_id"].isin(hk["row_id"])].copy()
-    residual["_train"] = residual["row_id"].map(split).eq("train")
-    rec_by_entity = right.groupby("entity_id")["unique_id"].apply(list).to_dict()
-    pairs = [
-        {"unique_id_l": rid, "unique_id_r": uid}
-        for rid in residual.loc[residual["_train"], "row_id"]
-        if truth.get(rid)
-        for uid in rec_by_entity.get(truth[rid], [])
-    ]
-    train_pairs = pd.DataFrame(pairs, columns=["unique_id_l", "unique_id_r"])
-    model = train(residual, right, train_pairs)
-    pred = predict(residual, right, model)
 
+def top_candidates(pred: pd.DataFrame, right: pd.DataFrame, k: int = 3) -> pd.DataFrame:
+    """The best record per (row, entity), then the k best entities per row.
+
+    pairwise_probability is Splink's score for the pair alone. link_probability is the
+    probability that this entity is the row's one true match, given every candidate entity
+    the row has (`one_match_probabilities`): two near-identical candidates split the belief
+    instead of both looking certain."""
     ent_of = dict(zip(right["unique_id"], right["entity_id"], strict=True))
-    pred["entity_id"] = pred["unique_id_r"].map(ent_of)
+    pred = pred.assign(entity_id=pred["unique_id_r"].map(ent_of))
     best = (
         pred.sort_values(
-            ["unique_id_l", "entity_id", "match_probability", "unique_id_r"],
+            ["unique_id_l", "entity_id", "match_weight", "unique_id_r"],
             ascending=[True, True, False, True],
             kind="stable",
         )
@@ -93,14 +99,84 @@ def score_links(
         .head(1)
     )
     best = best.sort_values(
-        ["unique_id_l", "match_probability", "entity_id"],
+        ["unique_id_l", "match_weight", "entity_id"],
         ascending=[True, False, True],
         kind="stable",
-    )
+    ).reset_index(drop=True)
+    best["link_probability"] = one_match_probabilities(best["unique_id_l"], best["match_weight"])
     best["rank"] = best.groupby("unique_id_l").cumcount() + 1
-    candidates = best[best["rank"] <= 3].rename(columns={"unique_id_l": "row_id"})[
-        ["row_id", "rank", "entity_id", "match_probability", "match_weight", "match_key"]
-    ]
+    best = best.rename(
+        columns={"unique_id_l": "row_id", "match_probability": "pairwise_probability"}
+    )
+    return best[best["rank"] <= k][CANDIDATE_COLUMNS].reset_index(drop=True)
+
+
+def fit_model(rows: pd.DataFrame, right: pd.DataFrame, truth: dict[str, str]) -> dict[str, Any]:
+    """Fit the Splink model on `rows` (all of them count as training rows)."""
+    fit_truth = {rid: truth[rid] for rid in rows["row_id"] if truth.get(rid)}
+    pairs = closest_variant_pairs(rows, right, fit_truth)
+    return train(rows.assign(_train=True), right, pairs, fit_truth)
+
+
+def fold_of_rows(row_ids: list[str], labels: pd.DataFrame, k: int, seed: int) -> dict[str, int]:
+    """Assign rows to k folds by buying entity, so a duplicate or a parent-child pair never
+    sits on both sides of a fold boundary."""
+    buyer = dict(zip(labels["row_id"], labels["true_buying_entity_id"], strict=True))
+    group = {
+        rid: (str(buyer[rid]) if nonempty(buyer.get(rid)) else f"none:{rid}") for rid in row_ids
+    }
+    keys = sorted(set(group.values()))
+    rng = np.random.default_rng([seed, 11])
+    fold = {keys[int(i)]: n % k for n, i in enumerate(rng.permutation(len(keys)))}
+    return {rid: fold[g] for rid, g in group.items()}
+
+
+def out_of_fold(
+    residual_train: pd.DataFrame, right: pd.DataFrame, labels: pd.DataFrame
+) -> pd.DataFrame:
+    """Top candidate per training row from a model that never saw that row's fold.
+
+    The merge threshold and the badge cutoffs are chosen on these scores, not on in-sample
+    scores of the final model, which fits the training rows and would look better than it is.
+    Returns row_id, oof_pred_entity_id, oof_probability."""
+    truth = dict(zip(labels["row_id"], labels["true_entity_id"], strict=True))
+    folds = fold_of_rows(list(residual_train["row_id"]), labels, OOF_FOLDS, SEED)
+    fold = residual_train["row_id"].map(folds)
+    out = []
+    for f in range(OOF_FOLDS):
+        fit_rows, held_rows = residual_train[fold != f], residual_train[fold == f]
+        if held_rows.empty:
+            continue
+        model = fit_model(fit_rows, right, truth)
+        cands = top_candidates(predict(held_rows, right, model), right, k=1)
+        got = {
+            r["row_id"]: (r["entity_id"], float(r["link_probability"]))
+            for r in cands.to_dict("records")
+        }
+        for rid in held_rows["row_id"]:
+            e, p = got.get(rid, (None, None))
+            out.append({"row_id": rid, "oof_pred_entity_id": e, "oof_probability": p})
+    return pd.DataFrame(out, columns=["row_id", "oof_pred_entity_id", "oof_probability"])
+
+
+def score_links(
+    left: pd.DataFrame, right: pd.DataFrame, uni: pd.DataFrame, labels: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any], dict[str, Any]]:
+    """Hard keys, then Splink on the rest. Returns (links, candidates, model, key paths).
+
+    links carries, for training rows only, the out-of-fold candidate and probability
+    (oof_pred_entity_id, oof_probability). A hard-key link is a rule, not a fit, so its
+    out-of-fold values are its own."""
+    hk = hard_key_links(left, uni)
+    kp = key_path_probabilities(hk, labels)
+    split = dict(zip(labels["row_id"], labels["split"], strict=True))
+    truth = dict(zip(labels["row_id"], labels["true_entity_id"], strict=True))
+
+    residual = left[~left["row_id"].isin(hk["row_id"])].copy()
+    residual_train = residual[residual["row_id"].map(split).eq("train")]
+    model = fit_model(residual_train, right, truth)
+    candidates = top_candidates(predict(residual, right, model), right)
+    oof = out_of_fold(residual_train, right, labels).set_index("row_id")
 
     links = []
     for rid in left["row_id"]:
@@ -113,6 +189,7 @@ def score_links(
                     "key_path": path,
                     "pred_entity_id": h["entity_id"].iloc[0],
                     "probability": kp[path]["probability"],
+                    "pairwise_probability": None,
                     "runner_up_probability": None,
                     "match_weight": None,
                 }
@@ -126,6 +203,7 @@ def score_links(
                     "key_path": "none: no candidate in any block",
                     "pred_entity_id": None,
                     "probability": None,
+                    "pairwise_probability": None,
                     "runner_up_probability": None,
                     "match_weight": None,
                 }
@@ -137,14 +215,62 @@ def score_links(
                 "row_id": rid,
                 "key_path": f"splink: {BLOCKING_RULE_NAMES[int(top['match_key'])]}",
                 "pred_entity_id": top["entity_id"],
-                "probability": float(top["match_probability"]),
-                "runner_up_probability": float(c.iloc[1]["match_probability"])
+                "probability": float(top["link_probability"]),
+                "pairwise_probability": float(top["pairwise_probability"]),
+                "runner_up_probability": float(c.iloc[1]["link_probability"])
                 if len(c) > 1
                 else None,
                 "match_weight": float(top["match_weight"]),
             }
         )
-    return objectify(pd.DataFrame(links)), candidates, model, kp
+    out = pd.DataFrame(links)
+    oof_e, oof_p = [], []
+    for r in out.to_dict("records"):
+        rid = r["row_id"]
+        if split.get(rid) != "train":
+            oof_e.append(None)
+            oof_p.append(None)
+        elif rid in oof.index:
+            oof_e.append(nonempty(oof.at[rid, "oof_pred_entity_id"]))
+            p = oof.at[rid, "oof_probability"]
+            oof_p.append(None if p is None or pd.isna(p) else float(p))
+        else:  # a hard-key row
+            oof_e.append(r["pred_entity_id"])
+            oof_p.append(r["probability"])
+    out["oof_pred_entity_id"] = pd.Series(oof_e, index=out.index, dtype=object)
+    out["oof_probability"] = pd.Series(oof_p, index=out.index, dtype=float)
+    return objectify(out), candidates, model, kp
+
+
+def oof_frame(train_links: pd.DataFrame) -> pd.DataFrame:
+    """Training links with the out-of-fold candidate and probability in the columns that
+    `choose_threshold` reads (pred_entity_id, probability, true_entity_id)."""
+    return pd.DataFrame(
+        {
+            "row_id": train_links["row_id"],
+            "pred_entity_id": train_links["oof_pred_entity_id"],
+            "probability": train_links["oof_probability"].astype(float),
+            "true_entity_id": train_links["true_entity_id"].fillna(""),
+        }
+    ).reset_index(drop=True)
+
+
+def policy_training_rows(train_oof: pd.DataFrame, ents: dict[str, dict], tau: float):
+    """Confidence, accepted, and correct for each training row, from out-of-fold scores."""
+    rows = []
+    for r in train_oof.to_dict("records"):
+        e = ents.get(r["pred_entity_id"]) if nonempty(r["pred_entity_id"]) else None
+        p = None if pd.isna(r["probability"]) else float(r["probability"])
+        c, _ = confidence(p, e, via_parent=False)
+        accepted = e is not None and p is not None and p >= tau
+        rows.append(
+            {
+                "confidence": c,
+                "accepted": accepted,
+                "correct": accepted and r["pred_entity_id"] == r["true_entity_id"],
+            }
+        )
+    return pd.DataFrame(rows, columns=["confidence", "accepted", "correct"])
 
 
 def run(priority_path: Path | None = None, write: bool = True) -> PipelineResult:
@@ -160,9 +286,24 @@ def run(priority_path: Path | None = None, write: bool = True) -> PipelineResult
     links["true_entity_id"] = links["row_id"].map(lab["true_entity_id"])
     links["split"] = links["row_id"].map(lab["split"])
 
-    train_links = links[links["split"] == "train"]
-    choice = choose_threshold(train_links, COST_FALSE_MERGE, COST_MISSED_MATCH)
+    # The threshold is chosen on out-of-fold scores of the training rows (ADR 001).
+    train_oof = oof_frame(links[links["split"] == "train"])
+    choice = choose_threshold(train_oof, COST_FALSE_MERGE, COST_MISSED_MATCH)
     tau = choice.threshold
+    # The same choice at other cost ratios, for the sensitivity table. Held-out outcomes are
+    # computed later from the committed accounts (territory.evaluate).
+    sensitivity = [
+        asdict(choose_threshold(train_oof, ratio, COST_MISSED_MATCH))
+        for ratio in COST_RATIOS_FOR_SENSITIVITY
+    ]
+    # For comparison only: the break-even threshold with no empirical adjustment.
+    be_fm, be_mm = outcomes(train_oof, choice.theoretical)
+    break_even_rule = {
+        "threshold": choice.theoretical,
+        "false_merges": be_fm,
+        "missed_matches": be_mm,
+        "cost": COST_FALSE_MERGE * be_fm + COST_MISSED_MATCH * be_mm,
+    }
     has_pred = links["pred_entity_id"].notna()
     links["accepted"] = has_pred & (links["probability"].fillna(-1) >= tau)
     links["linked_entity_id"] = pd.Series(
@@ -224,11 +365,8 @@ def run(priority_path: Path | None = None, write: bool = True) -> PipelineResult
         lambda e: json.dumps(stale.get(e, []) if nonempty(e) else [])
     )
 
-    # Policy: cutoffs from training accounts, badges for all.
-    accounts["correct"] = accounts["accepted"] & (
-        accounts["pred_entity_id"] == accounts["row_id"].map(lab["true_entity_id"])
-    )
-    pol: Policy = fit_policy(accounts[accounts["split"] == "train"], tau)
+    # Policy: cutoffs from out-of-fold training scores, badges for all rows.
+    pol: Policy = fit_policy(policy_training_rows(train_oof, ents, tau), tau)
     accounts["badge"] = [
         badge(c, a, None if p is None or pd.isna(p) else float(p), pol)
         for c, a, p in zip(
@@ -236,7 +374,6 @@ def run(priority_path: Path | None = None, write: bool = True) -> PipelineResult
         )
     ]
     accounts["instruction"] = accounts["badge"].map(INSTRUCTIONS)
-    accounts = accounts.drop(columns=["correct"])
     name_of = dict(zip(uni["entity_id"], uni["name"], strict=True))
     accounts["pred_name"] = accounts["pred_entity_id"].map(
         lambda e: name_of.get(e) if nonempty(e) else None
@@ -246,8 +383,10 @@ def run(priority_path: Path | None = None, write: bool = True) -> PipelineResult
     )
     for col in (
         "probability",
+        "pairwise_probability",
         "runner_up_probability",
         "match_weight",
+        "oof_probability",
         "confidence",
         "coverage",
         "freshness",
@@ -259,7 +398,10 @@ def run(priority_path: Path | None = None, write: bool = True) -> PipelineResult
         "seed": SEED,
         "cost_false_merge": COST_FALSE_MERGE,
         "cost_missed_match": COST_MISSED_MATCH,
+        "out_of_fold_folds": OOF_FOLDS,
         "threshold": asdict(choice),
+        "threshold_sensitivity": sensitivity,
+        "break_even_comparison": break_even_rule,
         "key_paths": kp,
         "policy": asdict(pol),
         "is_synthetic": True,
@@ -283,8 +425,11 @@ ACCOUNT_COLUMNS = [
     "pred_entity_id",
     "pred_name",
     "probability",
+    "pairwise_probability",
     "runner_up_probability",
     "match_weight",
+    "oof_pred_entity_id",
+    "oof_probability",
     "accepted",
     "linked_entity_id",
     "buying_entity_id",
@@ -313,8 +458,8 @@ def write_outputs(res: PipelineResult) -> None:
     slots["age_days"] = slots["age_days"].map(_round)
     slots.assign(is_synthetic=False).to_csv(DERIVED / SLOTS_FILE, index=False)
     cand = res.candidates.copy()
-    cand["match_probability"] = cand["match_probability"].map(_round)
-    cand["match_weight"] = cand["match_weight"].map(_round)
+    for col in ("link_probability", "pairwise_probability", "match_weight"):
+        cand[col] = cand[col].map(_round)
     cand.assign(is_synthetic=True).to_csv(DERIVED / CANDIDATES_FILE, index=False)
     save_model(res.model, DERIVED / MODEL_FILE)
     pol = json.loads(json.dumps(res.policy, default=str))
