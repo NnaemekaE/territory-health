@@ -93,19 +93,19 @@ universe, and the slots.
 
 ### Entity resolution on the evaluation list (MEASURED, 116 SYNTHETIC rows)
 
-Labels are known by construction, not hand-annotated. 95% Wilson intervals for precision and recall; 95% bootstrap interval for F1, resampling whole buying entities.
+Labels are known by construction, not hand-annotated. 95% Wilson intervals for precision and recall. The F1 interval is the wider of a 95% bootstrap that resamples whole buying entities and the F1 of the precision and recall Wilson bounds, so it does not shrink to a point when every row is right.
 
 | Class | n | Links accepted | Correct | False merges | Precision (CI) | Recall (CI) | F1 (CI) |
 |---|---|---|---|---|---|---|---|
-| exact_legal_name | 15 | 15 | 15 | 0 | 100% (80% to 100%) | 100% (80% to 100%) | 1.000 (1.000 to 1.000) |
-| ticker_or_abbreviation | 15 | 13 | 13 | 0 | 100% (77% to 100%) | 87% (62% to 96%) | 0.929 (0.800 to 1.000) |
-| typo | 15 | 13 | 13 | 0 | 100% (77% to 100%) | 87% (62% to 96%) | 0.929 (0.800 to 1.000) |
-| subsidiary | 11 | 10 | 10 | 0 | 100% (72% to 100%) | 91% (62% to 98%) | 0.952 (0.842 to 1.000) |
-| private_with_lei | 15 | 14 | 14 | 0 | 100% (78% to 100%) | 93% (70% to 99%) | 0.966 (0.889 to 1.000) |
-| non_us | 15 | 14 | 14 | 0 | 100% (78% to 100%) | 93% (70% to 99%) | 0.966 (0.889 to 1.000) |
-| duplicate_or_parent_child | 15 | 14 | 14 | 0 | 100% (78% to 100%) | 93% (70% to 99%) | 0.966 (0.889 to 1.000) |
+| exact_legal_name | 15 | 15 | 15 | 0 | 100% (80% to 100%) | 100% (80% to 100%) | 1.000 (0.796 to 1.000) |
+| ticker_or_abbreviation | 15 | 13 | 13 | 0 | 100% (77% to 100%) | 87% (62% to 96%) | 0.929 (0.688 to 1.000) |
+| typo | 15 | 13 | 13 | 0 | 100% (77% to 100%) | 87% (62% to 96%) | 0.929 (0.688 to 1.000) |
+| subsidiary | 11 | 10 | 10 | 0 | 100% (72% to 100%) | 91% (62% to 98%) | 0.952 (0.669 to 1.000) |
+| private_with_lei | 15 | 14 | 14 | 0 | 100% (78% to 100%) | 93% (70% to 99%) | 0.966 (0.741 to 1.000) |
+| non_us | 15 | 14 | 14 | 0 | 100% (78% to 100%) | 93% (70% to 99%) | 0.966 (0.741 to 1.000) |
+| duplicate_or_parent_child | 15 | 14 | 14 | 0 | 100% (78% to 100%) | 93% (70% to 99%) | 0.966 (0.741 to 1.000) |
 | no_public_match | 15 | 0 | 0 | 0 | n/a (n/a) | n/a (n/a) | n/a (n/a to n/a) |
-| all classes | 116 | 93 | 93 | 0 | 100% (96% to 100%) | 92% (85% to 96%) | 0.959 (0.928 to 0.984) |
+| all classes | 116 | 93 | 93 | 0 | 100% (96% to 100%) | 92% (85% to 96%) | 0.959 (0.903 to 0.984) |
 
 ### Confidence policy (cutoffs from training, precision on the SYNTHETIC evaluation list)
 
