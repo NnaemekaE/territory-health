@@ -19,7 +19,7 @@ Open `site/index.html` in a browser. It is one static file and needs no server o
   freshness, and confidence, never blended.
 - **The top five collect-next gaps**, ranked by account priority.
 - **An entity-resolution box.** Precision, recall, and F1 by difficulty class on the
-  held-out split, the chosen merge threshold, and the one-line cost rationale.
+  held-out split, the chosen merge threshold, and the cost rationale.
 - **A new-opportunity card.** The same typed name as an empty record and as a resolved one.
 
 Resolve any typed name from the command line, offline:
@@ -68,6 +68,21 @@ Not generated in this commit. `make results` writes this block and `RESULTS.md` 
   records in four countries, and Wikidata items. A company outside the slice cannot match.
 - **Freshness cadences.** The 10-K deadlines are the SEC's. The snapshot ages for identity
   and 8-K slots are ASSUMPTIONS.
+- **The held-out split was seen before the matcher was final.** The first full run scored
+  the held-out split with an earlier matcher (m estimated by Splink, every name variant as
+  a training pair, threshold and badge cutoffs fit on in-sample scores). That matcher was
+  then replaced for reasons found on the training split alone (see ADR 001). The held-out
+  numbers above are therefore not a first look. They were not used to pick any setting
+  after the redesign.
+- **The empirical threshold sits far below break-even.** Out-of-fold training scores show
+  no wrong link between the chosen threshold and the break-even point, so the cost rule
+  moves the threshold down. Few training rows have no true match, so that evidence is thin.
+  The comparison row in the threshold table shows what the break-even point would have
+  done on the held-out split. The threshold was not changed after that row was seen. Facts
+  reach the seller only at Medium or High, so an accepted link below Medium shows no facts.
+- **Ambiguous tickers.** A one- or two-letter ticker typed alone is a hard key when it
+  points at exactly one entity in the universe. The true company can still be a different
+  one outside the ticker file's mapping, and such a link is a false merge at Medium.
 - **No language model.** Nothing here calls one, so no result depends on one.
 
 ## Method
@@ -83,11 +98,15 @@ Not generated in this commit. `make results` writes this block and `RESULTS.md` 
    or the list. The split into training and held-out rows is by buying entity.
 3. **Resolution** (`territory/resolve/`). Hard keys first: a valid LEI, a website domain,
    or a ticker that points at exactly one entity. Then Splink (Fellegi-Sunter, on DuckDB)
-   on name, initials, country, and city, with m estimated from training pairs. Each link
-   stores its probability and its key path.
+   on name (with an initials level), country, and city. The model is supervised: m and u
+   are counted on training labels, one pair per row against the true entity's closest name
+   variant, with a pseudo-count of 1 per level. Each row's candidates are scored together,
+   so two near-identical candidate entities split the probability instead of both looking
+   certain. Each link stores its probability and its key path.
 4. **Threshold** ([ADR 001](docs/adr/001-merge-threshold-cost.md)). A false merge costs 5
-   times a missed match (ASSUMPTION). The threshold minimizes expected cost on the training
-   split.
+   times a missed match (ASSUMPTION). The threshold minimizes expected cost on out-of-fold
+   scores of the training split (5 folds, grouped by buying entity). Ties go to the point
+   closest to the break-even threshold.
 5. **Roll-up** (`territory/resolve/rollup.py`). Linked rows roll up to their GLEIF ultimate
    parent. Every original row is kept and flagged with the reason.
 6. **Three scores** (`territory/scores/`). Coverage of five slots (identity, latest annual
@@ -95,9 +114,10 @@ Not generated in this commit. `make results` writes this block and `RESULTS.md` 
    freshness of each covered slot against its source's cadence, including 10-K deadlines
    by filer status; confidence as the weakest step from link to source. Scores use only
    facts public by the as-of instant, checked with asofkit canaries.
-7. **Policy** ([ADR 002](docs/adr/002-seller-vs-ops-view.md)). Badge cutoffs are fit on the
-   training split and reported on the held-out split. Below Medium, the seller sees "Verify
-   before quoting" and no facts.
+7. **Policy** ([ADR 002](docs/adr/002-seller-vs-ops-view.md)). Badge cutoffs are fit on
+   out-of-fold training scores and reported on the held-out split. A badge needs both the
+   training precision and the link's own confidence to reach its target. Below Medium, the
+   seller sees "Verify before quoting" and no facts.
 8. **Collect next** (`territory/backlog.py`). Missing and stale slots ranked by account
    priority, exported to `exports/collect_next_backlog_SYNTHETIC.csv`.
 

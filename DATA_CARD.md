@@ -64,9 +64,11 @@ it perturbed. `label_origin` says so on every row. Known weaknesses of such labe
 ## Split
 
 Rows are split into training and held-out by buying entity, so duplicates and parent-child
-pairs never straddle the split. The threshold and the badge cutoffs are fit on training rows
-only. All reported precision, recall, F1, calibration, and badge precision use held-out
-rows. Per-class counts are in `RESULTS.md`.
+pairs never straddle the split. The matcher, the threshold, and the badge cutoffs are fit on
+training rows only; the threshold and the cutoffs use out-of-fold scores (5 folds, also
+grouped by buying entity). All reported precision, recall, F1, calibration, and badge
+precision use held-out rows. Per-class counts are in `RESULTS.md`. The held-out rows were
+scored once by an earlier matcher before the current one was built; see ADR 001.
 
 ## Intended use
 

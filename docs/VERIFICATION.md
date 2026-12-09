@@ -22,7 +22,9 @@ found, and what the code does about it. Counts are not typed here: they come fro
   400. Some items carry more than one CIK, usually an old and a new registrant of the same
   company; the universe keeps one entity per CIK (count in RESULTS.md). Example: Q5501354
   carries CIKs 0001311810 and 0001320854. That split causes one held-out error in the
-  `exact_legal_name` class: the row links to the older registrant.
+  `exact_legal_name` class: the row links to the older registrant. Both registrants carry
+  the same name, so the matcher splits the row's probability between them; the link is
+  accepted but sits below Medium, and the seller sees "Verify before quoting".
 
 ## 2. Wikimedia refuses the httpx client
 
@@ -98,6 +100,10 @@ found, and what the code does about it. Counts are not typed here: they come fro
   (`sec.ticker_file_outcome` in the manifest). The backcast build on the same day recorded a
   403 from `www.sec.gov` for an undeclared tool. The code handles both: when the file is
   refused, the universe falls back to Wikidata CIK items and RESULTS.md says so.
+- **Ticker file retrieval time.** Registrants known only from the ticker file have no
+  submissions snapshot. Their identity slot takes its age from the ticker file's own
+  retrieval time (`sec.ticker_file_retrieved_at` in the manifest), read from the cache. An
+  earlier build left that time empty, which marked those identity slots stale.
 - **Submission fields.** The `website` field was empty for every pool company and `lei` was
   rare (counts in RESULTS.md). Website domains therefore come from Wikidata P856.
 - **Code.** All SEC requests go through the vendored asofkit EdgarClient at 2 requests per

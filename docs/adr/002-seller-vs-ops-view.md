@@ -23,9 +23,13 @@ front of them, and what to do if not.
   confidence, and the candidate entity, plus the collect-next backlog.
 - The toggle is one button on the page (`site/index.html`). It changes columns, not data.
 - Badges come from confidence only. High and Medium cutoffs are the lowest confidence levels
-  whose training-split precision meets 0.95 and 0.80 (ASSUMPTIONS in `territory/config.py`).
+  whose precision on out-of-fold training scores meets 0.95 and 0.80 (ASSUMPTIONS in
+  `territory/config.py`), and never lower than the target itself. So a link the model rates
+  at 0.70 is never Medium, even if every training link above 0.70 was right.
   The held-out split reports each badge's observed precision with a Wilson interval and
   whether it meets its target. A badge that misses is reported as missing, not refit.
+- An accepted link below Medium is "Verify before quoting", never "No public match": a
+  candidate exists, so the record does not start empty.
 - Coverage and freshness never change a badge. They drive the backlog. A High account can
   still have a thin record; the seller sees the facts that exist and nothing else.
 
