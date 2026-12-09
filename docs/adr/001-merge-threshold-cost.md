@@ -18,58 +18,73 @@ which links are accepted. Two errors are possible:
 1. Cost ratio: a false merge costs 5 times a missed match (`COST_FALSE_MERGE = 5`,
    `COST_MISSED_MATCH = 1` in `territory/config.py`). This ratio is an ASSUMPTION, a product
    judgment, not a measurement. Change it in one place.
-2. Expected cost at threshold t = 5 x false merges(t) + 1 x missed matches(t), counted on
-   out-of-fold scores of the training split of the SYNTHETIC labels. Each training row is
-   scored by a model fit on the other four of five folds. Folds are grouped by buying
-   entity, so a duplicate or a parent-child pair never sits on both sides of a fold.
-3. The threshold is the t with the lowest expected cost. The cost is flat between two
-   observed probabilities, so a whole stretch of t can tie. The tie goes to the point of
-   that stretch closest to the break-even threshold (below), then to the higher one
-   (`territory/resolve/threshold.py`). With no evidence to move, t is the break-even point.
-4. The held-out split is never used to pick t. Precision, recall, and F1 by difficulty class
-   are reported on it with intervals.
+2. Start at the break-even threshold. For calibrated probabilities, accepting a link with
+   probability p has expected cost 5 x (1 - p) and rejecting it has expected cost 1 x p.
+   Accepting wins when p >= 5/6, about 0.833. The cost ratio sets this point, so the ratio
+   always binds.
+3. Move off break-even only as far as the training rows prove it pays. Scores are
+   out-of-fold: each training row is scored by a model fit on the other four of five folds,
+   grouped by buying entity, so a duplicate or a parent-child pair never sits on both sides
+   of a fold.
+   - Moving down to t accepts the training rows with t <= p < break-even. That is allowed
+     only when the 95% Wilson lower bound of their precision is at or above break-even.
+   - Moving up to t rejects the rows with break-even <= p < t. That is allowed only when the
+     95% Wilson upper bound of their precision is below break-even.
+   - Among allowed thresholds, the one with the lowest expected cost
+     (5 x false merges + 1 x missed matches) wins; ties go to the point closest to
+     break-even, then to the higher one (`territory/resolve/threshold.py`).
+4. No evaluation row is used to pick t. Precision, recall, and F1 by difficulty class are
+   reported on the evaluation list with intervals.
 5. Hard keys (LEI, website domain, ticker) are links too. Their probability is the key
    path's precision on the training split with a Beta(1, 1) prior, so they pass through the
-   same threshold.
+   same threshold. For a training row, that precision is computed on the other folds.
+6. Link probabilities are stored at 6 decimals, and the break-even point is rounded the
+   same way, so the choice does not depend on the last bit of a platform's math library.
 
-## Why this rule
+## Why the evidence test
 
-For calibrated probabilities, accepting a link with probability p has expected cost
-5 x (1 - p) and rejecting it has expected cost 1 x p. Accepting wins when p >= 5/6, about
-0.833. The empirical minimum on training rows is used because Splink probabilities are not
-guaranteed to be calibrated; `RESULTS.md` reports both numbers and the calibration table,
-so a reader can see how far apart they are.
+The first version took the lowest expected cost on out-of-fold training scores, with no
+test. The training split has few rows with no true match, and they all score near zero, so
+the curve shows almost no wrong link at any score. The bare minimum then fell to the lowest
+correct link at every cost ratio from 1:1 to 20:1: the stated 5:1 ratio had no effect, and
+the threshold equaled one row's score. A reviewer found this. The bare rule is kept as
+`empirical_minimum` and reported next to the chosen rule, for comparison only.
 
-Out-of-fold scores are used because the final model is fit on the training rows. Its
-in-sample scores separate those rows almost perfectly, which would pull t toward zero for
-no real reason.
+With the evidence test, a handful of right links below break-even do not prove the band is
+above 5/6, so break-even holds. `RESULTS.md` prints the band the bare rule would accept and
+its Wilson lower bound. On a list with more confusable rows the test would let the data move
+the threshold, in either direction.
 
-## History: why the matcher changed, and what was seen when
+## History: what was seen when
 
-The first full run used a different matcher: Splink estimated m by itself, every name
-variant of the true entity counted as a training pair, and t and the badge cutoffs were
-fit on in-sample scores. That run also scored the held-out split, so its numbers were seen.
-
-The matcher was then changed for reasons visible on the training split alone:
-
-- an exact name match scored about 0.5, because variant pairs that do not match exactly
-  diluted m;
-- the in-sample threshold and the badge cutoffs were degenerate.
-
-The new matcher counts m and u on training labels (one closest-variant pair per row,
-pseudo-count 1), folds an initials level into the name comparison, scores a row's
-candidate entities together, and picks t and the cutoffs on out-of-fold scores. These
-choices were made on training-split diagnostics. The held-out split was then scored once
-more. No setting was changed after that second look.
+1. The first full run used a different matcher (Splink estimated m by itself, every name
+   variant was a training pair, the threshold and the badge cutoffs were fit on in-sample
+   scores). That run also scored the then held-out split, so its numbers were seen.
+2. The matcher was changed for reasons visible on the training split alone: an exact name
+   scored about 0.5, and the in-sample threshold and cutoffs were degenerate. The held-out
+   split was scored again.
+3. A review then found more problems. The held-out split was renamed the **development
+   split**, because it had been seen. The short-ticker rule (a ticker of one or two
+   characters needs a typed city or website that agrees) was tuned on it: its two false
+   merges were initials that happen to be another company's ticker. Entities on the same
+   Wikidata item were folded into one company. The threshold rule above replaced the bare
+   cost minimum, decided from the training-split diagnosis.
+4. A **fresh evaluation list** was then drawn from the same generator with a new seed
+   (`EVALUATION_SEED`), sharing no company, buying entity, Wikidata item, or name with the
+   main list. The pipeline scores it after every fitted choice is fixed and never reads its
+   labels (a test enforces this). While the code was wired up, one bug was found on that
+   run: rounding probabilities to 6 decimals left the 5:1 break-even point unrounded, so a
+   key path rated exactly 5/6 fell just below it. Rounding the break-even point too restored
+   the rule as written (p >= break-even). No choice was tuned on evaluation outcomes.
 
 ## Consequences
 
-- The empirical t can sit far below the break-even point when the training split shows no
-  wrong link in between. The training split has few rows with no true match, so this is
-  thin evidence. `RESULTS.md` adds a comparison row: the break-even point applied to the
-  training and held-out splits. It is reported, not used.
-- Below the Medium badge the seller sees no facts (ADR 002), so a link accepted at a low t
-  still does not put facts in front of the seller. It does count toward the buying-entity
+- On the evaluation list the rule costs missed matches that the bare minimum would have
+  caught, and it saves no false merges there, because that list has no confusable wrong
+  candidates. `RESULTS.md` shows both rules' evaluation costs at each ratio. The synthetic
+  lists cannot show what a lower threshold risks; a real list with hard negatives can.
+- Below the Medium badge the seller sees no facts (ADR 002), so an accepted link below
+  Medium does not put facts in front of the seller. It does count toward the buying-entity
   roll-up and the exports.
 - Unresolved rows go to the collect-next backlog as "no confident match", where the data
   team sees them.

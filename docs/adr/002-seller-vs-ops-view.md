@@ -20,14 +20,18 @@ front of them, and what to do if not.
   - Verify before quoting: the match is uncertain, so no facts are shown (the abstain rule).
   - No public match: the record starts empty; ask discovery questions.
 - **Ops view.** The same table with the key path, link probability, coverage, freshness,
-  confidence, and the candidate entity, plus the collect-next backlog.
+  confidence, the candidate entity, and why each badge was given in plain words, plus the
+  collect-next backlog. On the new-opportunity card, the ops line shows only in the ops view.
 - The toggle is one button on the page (`site/index.html`). It changes columns, not data.
 - Badges come from confidence only. High and Medium cutoffs are the lowest confidence levels
   whose precision on out-of-fold training scores meets 0.95 and 0.80 (ASSUMPTIONS in
   `territory/config.py`), and never lower than the target itself. So a link the model rates
-  at 0.70 is never Medium, even if every training link above 0.70 was right.
-  The held-out split reports each badge's observed precision with a Wilson interval and
-  whether it meets its target. A badge that misses is reported as missing, not refit.
+  at 0.70 is never Medium, even if every training link above 0.70 was right. The policy
+  records which term set each cutoff: the target, the merge threshold, or training precision.
+  The evaluation list reports each badge's observed precision with a Wilson interval. A
+  target counts as reached ("confirmed") only when the interval's lower bound reaches it;
+  "not confirmed" means the interval spans the target, with the number of all-correct
+  accounts it would take to confirm. A badge that misses is reported as missing, not refit.
 - An accepted link below Medium is "Verify before quoting", never "No public match": a
   candidate exists, so the record does not start empty.
 - Coverage and freshness never change a badge. They drive the backlog. A High account can

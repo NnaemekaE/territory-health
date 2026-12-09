@@ -23,8 +23,13 @@ Every file under `data/SYNTHETIC/`, and every derived file with `SYNTHETIC` in i
 is SYNTHETIC and released under CC0 1.0. The messy territory list is built by seeded
 perturbation of real public names. Real names appear only as strings. No business
 relationship, customer list, or territory of any real company is implied. A fixed set of
-companies, and their known subsidiaries, are excluded from every list by policy
-(`territory/text.py`), and a test enforces it.
+companies, and their known subsidiaries, are excluded from every list by policy. The policy
+is stored as digests, not names (`territory/text.py`), and a test enforces it.
+
+`exports/thin_coverage_accounts.jsonl` is SYNTHETIC as well (`is_synthetic` is true on every
+row). Its file name is fixed by a cross-repository contract, so it does not carry the word.
+Running `make territory` on your own list writes the same export with `is_synthetic` false,
+under `data/local/out/`, which git ignores.
 
 The fabricated "no public match" names are generated from random syllables and then checked
 against GLEIF full-text search; only names with zero hits are kept.
@@ -36,7 +41,7 @@ licensed commercial data is used.
 
 ## Third-party software
 
-All runtime and development dependencies are permissive (MIT, BSD, Apache-2.0, PSF, or
-MPL-2.0). `certifi` and `hypothesis` are MPL-2.0, a file-level copyleft that this repository
-does not modify. The full list with versions is in `uv.lock`. `vendor/asofkit` is MIT (see
+Runtime and development dependencies are permissive (MIT, BSD, Apache-2.0, PSF), plus two
+MPL-2.0 packages, a file-level copyleft: `certifi` (runtime, a transitive dependency through
+`httpx`) and `hypothesis` (development only). Both are used unmodified. The full list with versions is in `uv.lock`. `vendor/asofkit` is MIT (see
 `vendor/asofkit/VENDORED.md`).

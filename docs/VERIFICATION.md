@@ -21,10 +21,11 @@ found, and what the code does about it. Counts are not typed here: they come fro
   (`sec.pool_missing_submissions` in the manifest), so the pool holds 399 companies, not
   400. Some items carry more than one CIK, usually an old and a new registrant of the same
   company; the universe keeps one entity per CIK (count in RESULTS.md). Example: Q5501354
-  carries CIKs 0001311810 and 0001320854. That split causes one held-out error in the
-  `exact_legal_name` class: the row links to the older registrant. Both registrants carry
-  the same name, so the matcher splits the row's probability between them; the link is
-  accepted but sits below Medium, and the seller sees "Verify before quoting".
+  carries CIKs 0001311810 and 0001320854. Both registrants carry the same name, so an
+  earlier build split a row's probability between them and counted a link to the older
+  one as an error. Matching, the roll-up, and evaluation now fold every set of entities on
+  one Wikidata item into one canonical entity (`territory/resolve/twins.py`); the number
+  of groups and folded entities is in RESULTS.md.
 
 ## 2. Wikimedia refuses the httpx client
 
@@ -111,8 +112,12 @@ found, and what the code does about it. Counts are not typed here: they come fro
 
 ## 7. Exclusions and blocked names
 
-- A fixed list of companies, with their known subsidiaries, never enters the universe, the
-  messy list, or the site. `territory/universe/build.py` removes matching names and then
+- A fixed set of companies, with their known subsidiaries, never enters the universe, the
+  messy lists, or the site. The set is stored only as sha256 digests of normalized names
+  (`territory/text.py`, `EXCLUDED_SHA256`), so the repository holds no plain list of them.
+  A name matches when any run of one to three of its normalized words hashes to a digest.
+  To check a candidate name, normalize it with `territory.text.norm_name` and compare its
+  digest. `territory/universe/build.py` removes matching names and then
   propagates the exclusion through Wikidata parents (P749, P127) and GLEIF ultimate-parent
   relationships until nothing changes. Counts removed: `excluded_counts` in the manifest.
 - GLEIF also registers trusts and other vehicles named after private persons. The messy-list
