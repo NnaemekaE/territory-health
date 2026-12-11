@@ -9,7 +9,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 import territory.text as text_module
-from territory.text import BLOCKED_SHA256, has_blocked_phrase, has_excluded_company, sha256_text
+from territory.text import has_blocked_phrase, has_excluded_company, sha256_text
 
 from repo_files import REPO, repo_files, text_files
 
@@ -37,8 +37,6 @@ def test_no_blocked_phrases_in_text_files() -> None:
 
 def test_hash_check_detects_a_planted_phrase(monkeypatch) -> None:
     # Guard against a broken scanner: plant the hash of a harmless phrase and find it.
-    assert len(BLOCKED_SHA256) == 9
-    assert all(len(h) == 64 and int(h, 16) >= 0 for h in BLOCKED_SHA256)
     planted = frozenset({sha256_text("planted test phrase")})
     monkeypatch.setattr(text_module, "BLOCKED_SHA256", planted)
     assert text_module.has_blocked_phrase("A Planted, Test-Phrase here")

@@ -113,8 +113,9 @@ found, and what the code does about it. Counts are not typed here: they come fro
 ## 7. Exclusions and blocked names
 
 - A fixed set of companies, with their known subsidiaries, never enters the universe, the
-  messy lists, or the site. The set is stored only as sha256 digests of normalized names
-  (`territory/text.py`, `EXCLUDED_SHA256`), so the repository holds no plain list of them.
+  messy lists, or the site. The set is not committed: `territory/text.py` reads it as
+  sha256 digests of normalized names from a local file (`TERRITORY_PRIVATE_DIGESTS`, or
+  `data/local/private_digests.txt`). Without that file a rebuild keeps those names.
   A name matches when any run of one to three of its normalized words hashes to a digest.
   To check a candidate name, normalize it with `territory.text.norm_name` and compare its
   digest. `territory/universe/build.py` removes matching names and then

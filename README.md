@@ -14,8 +14,8 @@ sample of your list. This project explores problems in GTM decision systems.
 ## The 2-minute artifact
 
 Open `site/index.html` in a browser. It is one static file and needs no server or network.
-The screenshots below are of that file, taken right after `make results` at the commit
-stamped in `RESULTS.md`.
+The screenshots below are of that file, taken after `make results`; later runs changed no
+number shown in them.
 
 ![Seller view: headline, trust-today answer, and the first accounts](docs/img/seller_view.png)
 

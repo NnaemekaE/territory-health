@@ -23,8 +23,9 @@ Every file under `data/SYNTHETIC/`, and every derived file with `SYNTHETIC` in i
 is SYNTHETIC and released under CC0 1.0. The messy territory list is built by seeded
 perturbation of real public names. Real names appear only as strings. No business
 relationship, customer list, or territory of any real company is implied. A fixed set of
-companies, and their known subsidiaries, are excluded from every list by policy. The policy
-is stored as digests, not names (`territory/text.py`), and a test enforces it.
+companies, and their known subsidiaries, are excluded from every list by policy. The list
+is kept in a local file that is not committed (`territory/text.py` reads it), and a test
+enforces it wherever that file is present.
 
 `exports/thin_coverage_accounts.jsonl` is SYNTHETIC as well (`is_synthetic` is true on every
 row). Its file name is fixed by a cross-repository contract, so it does not carry the word.

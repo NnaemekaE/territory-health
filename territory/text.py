@@ -4,7 +4,8 @@ resolver.
 - `clean`: strips the two long dash characters this repository never stores (written as
   escapes) and normalizes whitespace.
 - `is_blocked_name`: True for a name that must never enter the repository: a fixed set of
-  excluded companies and a short list of phrases. Both are stored only as sha256 digests.
+  excluded companies and a short list of phrases. Neither list is committed: both are read
+  as sha256 digests from a local file (`load_private_digests`).
 - `normalize_name`, `name_tokens`, `initials`, `skeleton`: matching keys.
 - `country_iso2`, `website_domain`: field normalizers.
 """
@@ -12,28 +13,51 @@ resolver.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import unicodedata
+from pathlib import Path
 
 DASHES = ("\u2014", "\u2013")
 
-# Companies excluded by project policy from every demo universe and every synthetic list,
-# together with well-known subsidiaries whose names do not carry the parent's name. Stored
-# only as sha256 digests of the name's word tokens joined by one space (the form
-# `word_tokens` gives: ASCII, lowercase, punctuation dropped), so the names are not written
-# in this repository. `has_excluded_company` hashes every run of one to three tokens of a
-# name and looks it up here.
-EXCLUDED_SHA256 = frozenset(
-    {
-    }
+# Companies excluded by project policy from every demo universe and every synthetic list
+# (with well-known subsidiaries whose names do not carry the parent's name), and phrases that
+# must never appear in this repository. Neither list is committed. Both are read from a local
+# file of sha256 digests, one per line under an [excluded] or a [blocked] header, named by
+# the TERRITORY_PRIVATE_DIGESTS environment variable or kept at data/local/private_digests.txt
+# (gitignored). A digest is the sha256 of a name's word tokens joined by one space (the form
+# `word_tokens` gives: ASCII, lowercase, punctuation dropped); `has_hashed_phrase` hashes
+# every run of one to three tokens of a name and looks it up. Without the file both sets are
+# empty: the checks pass trivially, and a rebuild keeps names that the committed data
+# excludes (`excluded_counts` in the manifest says how many were removed).
+PRIVATE_DIGESTS_ENV = "TERRITORY_PRIVATE_DIGESTS"
+DEFAULT_PRIVATE_DIGESTS = (
+    Path(__file__).resolve().parents[1] / "data" / "local" / "private_digests.txt"
 )
+_DIGEST = re.compile(r"[0-9a-f]{64}")
 
-# sha256 of lowercase phrases that must never appear in this repository, stored as digests
-# so the phrases are not written here.
-BLOCKED_SHA256 = frozenset(
-    {
-    }
-)
+
+def load_private_digests(path: Path | None = None) -> tuple[frozenset[str], frozenset[str]]:
+    """The (excluded, blocked) digest sets from the local file, or two empty sets."""
+    if path is None:
+        env = os.environ.get(PRIVATE_DIGESTS_ENV)
+        path = Path(env) if env else DEFAULT_PRIVATE_DIGESTS
+    if not path.is_file():
+        return frozenset(), frozenset()
+    sections: dict[str, set[str]] = {"excluded": set(), "blocked": set()}
+    current: set[str] | None = None
+    for raw in path.read_text("utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current = sections.get(line[1:-1].strip().lower())
+        elif current is not None and _DIGEST.fullmatch(line):
+            current.add(line)
+    return frozenset(sections["excluded"]), frozenset(sections["blocked"])
+
+
+EXCLUDED_SHA256, BLOCKED_SHA256 = load_private_digests()
 
 MAX_PHRASE_TOKENS = 3
 

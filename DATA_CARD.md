@@ -49,8 +49,8 @@ Rules that apply to every class:
 - GLEIF-derived rows keep only names with a company legal form and no personal honorific,
   so trusts and estates named after private persons stay out.
 - A fixed set of companies and their subsidiaries is excluded from the universe and the
-  list. The names are stored only as sha256 digests of their normalized words
-  (`territory/text.py`); a test enforces the filter.
+  list. The names are not committed: `territory/text.py` reads them as sha256 digests from
+  a local file, and a test enforces the filter wherever that file is present.
 - The website, city, country, and LEI columns are filled at random with fixed
   probabilities, in mixed styles ("US", "U.S.", "United States"; "www.x.com", "https://x.com/").
 - **Copied fields.** When a row has a city, it is the true entity's own city; when it has a
